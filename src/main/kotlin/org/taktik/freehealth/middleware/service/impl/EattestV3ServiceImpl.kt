@@ -96,8 +96,6 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.*
 import jakarta.xml.bind.JAXBContext
-import javax.xml.datatype.DatatypeConstants
-import javax.xml.datatype.DatatypeFactory
 import javax.xml.namespace.NamespaceContext
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerException
@@ -191,8 +189,8 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
             value = attemptNbr ?: 1
         }
 
-        val instant = DateTime.now()
-        val now = DateTime(0).withYear(instant.year).withMonthOfYear(instant.monthOfYear).withDayOfMonth(instant.dayOfMonth).withHourOfDay(instant.hourOfDay).withMinuteOfHour(instant.minuteOfHour).withSecondOfMinute(instant.secondOfMinute).withMillisOfSecond(0)
+        // Belgian time, as MyCareNet judges request/date and ReferenceDate (EattestV3Clock).
+        val now = EattestV3Clock.now()
         val requestAuthorNihii = if(derivedHcpQuality == "guardpost") guardPostNihii else hcpNihii
 
         return extractEtk(credential)?.let {
@@ -433,12 +431,9 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
             value = attemptNbr ?: 1
         }
 
-        val instant = DateTime.now()
-        val now = DateTime(0).withYear(instant.year).withMonthOfYear(instant.monthOfYear).withDayOfMonth(instant.dayOfMonth).withHourOfDay(instant.hourOfDay).withMinuteOfHour(instant.minuteOfHour).withSecondOfMinute(instant.secondOfMinute).withMillisOfSecond(0)
-        val calendar = GregorianCalendar()
-        calendar.time = now.toDate()
-        val refDateTime = DatatypeFactory.newInstance().newXMLGregorianCalendar(calendar)
-        refDateTime.timezone = DatatypeConstants.FIELD_UNDEFINED
+        // Belgian time, as MyCareNet judges request/date and ReferenceDate (EattestV3Clock).
+        val now = EattestV3Clock.now()
+        val refDateTime = EattestV3Clock.referenceDate(now)
         val requestAuthorNihii = if(derivedHcpQuality == "guardpost") guardPostNihii else hcpNihii
 
         return extractEtk(credential)?.let {
@@ -1528,15 +1523,8 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
             .withDayOfMonth(intDate % 100)
     }
 
-    private fun dateTime(longDate: Long?) = longDate?.let {
-        val year: Int = (longDate / 10000000000).toInt()
-        val month: Int = ((longDate / 100000000) % 100).toInt()
-        val day: Int = ((longDate / 1000000) % 100).toInt()
-        val hour: Int = ((longDate / 10000) % 100).toInt()
-        val minutes: Int = ((longDate / 100) % 100).toInt()
-        val seconds: Int = (longDate % 100).toInt()
-        DateTime(0).withYear(year).withMonthOfYear(month).withDayOfMonth(day).withHourOfDay(hour).withMinuteOfHour(minutes).withSecondOfMinute(seconds)
-    }
+    /** The `date` parameter (`yyyyMMddHHmmss`) as Belgian wall-clock time: see [EattestV3Clock.dateTime]. */
+    private fun dateTime(longDate: Long?) = EattestV3Clock.dateTime(longDate)
 
 
     /**

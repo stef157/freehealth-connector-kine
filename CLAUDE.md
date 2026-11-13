@@ -376,6 +376,14 @@ Hard-won details:
   `surname`. Read them instead of asking the user for the NIHII.
 - The `date` **query parameter** is `yyyyMMddHHmmss` (14 digits), unlike `date` inside each `Eattest.EattestCode`,
   which is `yyyyMMdd`. Passing 8 digits fails with `Value 0 for monthOfYear must be in the range [1,12]`.
+- **eAttest v3 dates are Belgian wall-clock time (13/11/2026, `EattestV3Clock`).** kine-data sends `date` and
+  `inputReference` as the same Belgian `yyyyMMddHHmmss`; `now` (fallback `refDateTime`, `Routing/ReferenceDate`)
+  is read on the `Europe/Brussels` clock, not the JVM's UTC one — measured: a send at 00:09 Belgian time went out
+  with `request/date` on the previous day (CE 191), and a Belgian `date` against a UTC `ReferenceDate` is CE 155
+  (`BE-KERR-EAT3-ALL v03r04`, cases 12-14). The fields are carried **floating, in a UTC-zoned DateTime**:
+  `XmlTimeNoTzAdapter` prints no offset only for UTC, so a Brussels-zoned DateTime would turn `<time>` into
+  `00:09:00+01:00`. Local to eAttest v3; no `-Duser.timezone`. `EattestV3ClockOfflineTest`.
+  The bullet below predates `inputReference` (DUP1, 02/09/2026) and is kept as written.
 - **Prefer omitting `date` entirely.** The KMEHR `request/id` is `<nihii>.<refDateTime>` where
   `refDateTime = dateTime(date) ?: now` (`EattestV3ServiceImpl.kt:654`), while `CommonInput.inputReference` is always
   `now` on the server clock (`InputReference()`). Supplying a `date` from another clock/timezone desynchronises them and

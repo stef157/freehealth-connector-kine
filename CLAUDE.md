@@ -383,6 +383,12 @@ Hard-won details:
   (`BE-KERR-EAT3-ALL v03r04`, cases 12-14). The fields are carried **floating, in a UTC-zoned DateTime**:
   `XmlTimeNoTzAdapter` prints no offset only for UTC, so a Brussels-zoned DateTime would turn `<time>` into
   `00:09:00+01:00`. Local to eAttest v3; no `-Duser.timezone`. `EattestV3ClockOfflineTest`.
+- **`Routing/ReferenceDate` of a send follows `request/date` (13/11/2026,
+  `EattestV3Clock.routingReferenceDate`).** It is `refDateTime`, i.e. the `date` parameter when supplied, Belgian
+  `now` otherwise. A duplicate keeps the first attempt's `date`; read on the clock, `ReferenceDate` put a duplicate
+  that crosses midnight on another day than `request/date` (CE 155, `cross check eAttest v3.docx`). This avoids the
+  155, not the 191. Side effect on a normal send with `date`: `ReferenceDate` is the first attempt's stamp (seconds
+  earlier) rather than the call's clock. Cancellation sets no `ReferenceDate` and is unchanged.
   The bullet below predates `inputReference` (DUP1, 02/09/2026) and is kept as written.
 - **Prefer omitting `date` entirely.** The KMEHR `request/id` is `<nihii>.<refDateTime>` where
   `refDateTime = dateTime(date) ?: now` (`EattestV3ServiceImpl.kt:654`), while `CommonInput.inputReference` is always

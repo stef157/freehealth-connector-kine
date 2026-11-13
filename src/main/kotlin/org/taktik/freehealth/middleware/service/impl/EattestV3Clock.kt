@@ -72,6 +72,23 @@ internal object EattestV3Clock {
             .apply { timezone = DatatypeConstants.FIELD_UNDEFINED }
 
     /**
+     * `Routing/ReferenceDate` of a send: the request's own `refDateTime`, i.e. the `date` parameter when the client
+     * supplies it, Belgian [now] otherwise (13/11/2026).
+     *
+     * `cross check eAttest v3.docx` (§ Date routage, reported second-hand by the client's R1 report) compares
+     * `request/date` with `Routing/ReferenceDate`: CE 155 when they differ (`BE-KERR-EAT3-ALL v03r04`, case 14).
+     * A duplicate keeps the first attempt's `date` (its KMEHR must not change, MPTI Duplicata 4.1.2), so a
+     * `ReferenceDate` read on the clock put a duplicate that crosses midnight on two different days. Both halves
+     * now come from the same value. This avoids the 155, not the 191: `request/date` is still the day before.
+     *
+     * A normal send is NOT strictly unchanged when the client supplies `date` (Kiné-Desk always does): the
+     * `ReferenceDate` moves from the call's clock to the first attempt's stamp, usually seconds earlier, the same
+     * day. Without `date`, it is exactly `referenceDate(now)` as before.
+     */
+    fun routingReferenceDate(longDate: Long?, now: DateTime): XMLGregorianCalendar =
+        referenceDate(dateTime(longDate) ?: now)
+
+    /**
      * The `date` parameter, a `yyyyMMddHHmmss` number, as the floating wall-clock time it names. The client sends
      * Belgian wall-clock digits; they reach `request/id`, `request/date|time` and `header/date|time` unchanged.
      * Built in UTC, a time inside the Brussels spring-forward gap cannot fail.

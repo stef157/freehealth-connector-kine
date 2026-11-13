@@ -433,7 +433,9 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
 
         // Belgian time, as MyCareNet judges request/date and ReferenceDate (EattestV3Clock).
         val now = EattestV3Clock.now()
-        val refDateTime = EattestV3Clock.referenceDate(now)
+        // ReferenceDate follows request/date (the `date` parameter, else now): a duplicate that crosses midnight
+        // must not put the two on different days (CE 155). See EattestV3Clock.routingReferenceDate.
+        val refDateTime = EattestV3Clock.routingReferenceDate(referenceDate, now)
         val requestAuthorNihii = if(derivedHcpQuality == "guardpost") guardPostNihii else hcpNihii
 
         return extractEtk(credential)?.let {

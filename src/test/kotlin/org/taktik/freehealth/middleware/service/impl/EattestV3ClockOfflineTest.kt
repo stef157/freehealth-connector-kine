@@ -110,4 +110,45 @@ class EattestV3ClockOfflineTest {
     fun `no date parameter, no date`() {
         assertThat(EattestV3Clock.dateTime(null)).isNull()
     }
+
+    @Test
+    fun `a duplicate that crosses midnight keeps ReferenceDate on the day of request date`() {
+        // First attempt 23:50 on 12/11 (Belgian), duplicate replayed at 00:10 on 13/11 (23:10 UTC).
+        DateTimeUtils.setCurrentMillisFixed(DateTime(2026, 11, 12, 23, 10, 0, DateTimeZone.UTC).millis)
+        val now = EattestV3Clock.now()
+        val firstAttempt = 20261112235000L
+
+        val routing = EattestV3Clock.routingReferenceDate(firstAttempt, now)
+        val request = EattestV3Clock.dateTime(firstAttempt)!!
+
+        assertThat(routing.toXMLFormat()).isEqualTo("2026-11-12T23:50:00.000")
+        assertThat(XmlDateNoTzAdapter().marshal(request)).isEqualTo("2026-11-12")
+        assertThat(routing.toXMLFormat()).startsWith(XmlDateNoTzAdapter().marshal(request) + "T")
+        // The clock alone would have said the 13th: the CE 155 this avoids.
+        assertThat(EattestV3Clock.referenceDate(now).toXMLFormat()).isEqualTo("2026-11-13T00:10:00.000")
+    }
+
+    @Test
+    fun `without a date parameter ReferenceDate is exactly the clock, as before`() {
+        DateTimeUtils.setCurrentMillisFixed(DateTime(2026, 11, 13, 9, 15, 30, DateTimeZone.UTC).millis)
+        val now = EattestV3Clock.now()
+
+        assertThat(EattestV3Clock.routingReferenceDate(null, now).toXMLFormat())
+            .isEqualTo(EattestV3Clock.referenceDate(now).toXMLFormat())
+            .isEqualTo("2026-11-13T10:15:30.000")
+    }
+
+    @Test
+    fun `the routing ReferenceDate keeps its zoneless lexical form whatever the JVM zone`() {
+        DateTimeUtils.setCurrentMillisFixed(DateTime(2026, 11, 12, 23, 9, 0, DateTimeZone.UTC).millis)
+
+        for (id in listOf("UTC", "Europe/Brussels", "Asia/Tokyo")) {
+            DateTimeZone.setDefault(DateTimeZone.forID(id))
+            val now = EattestV3Clock.now()
+            assertThat(EattestV3Clock.routingReferenceDate(20261113000900L, now).toXMLFormat()).`as`(id)
+                .isEqualTo("2026-11-13T00:09:00.000")
+            assertThat(EattestV3Clock.routingReferenceDate(null, now).toXMLFormat()).`as`(id)
+                .isEqualTo("2026-11-13T00:09:00.000")
+        }
+    }
 }

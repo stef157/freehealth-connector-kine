@@ -404,6 +404,15 @@ unintentionally. An error absent from the 183 entries keeps the insurer's own `d
 `EattestV3ErrorRenderingOfflineTest` measures the rendering offline, and `f770a0e42` / `08a5771b6` stopped it
 handing back the shared catalogue entry itself.
 
+**A reply that decrypts to nothing is a named 502, `EMPTY_BUSINESS_CONTENT`** (send and cancel). On acceptance,
+12-13/11/2026, OA 900 answered nine sends with a sealed reply whose `BusinessContent` was empty, and the very same
+requests, sent again, got readable CE 267 / 274 refusals: it stood for a refusal the insurer did not render, nothing
+was recorded. It used to be a bare 500 `Unable to (un)marchall class … Premature end of file` (Sentry
+KINEDESK-SATELLITE-H). `EmptyBusinessContentException` carries `mycarenetConversation` (both envelopes, the
+`transactionRequest`, and as `transactionResponse` what the reply decrypted to) and the message names `inputReference`
+/ `nipReference`. **The message keeps both old phrases on purpose**: kine-data's `FhcFault::EMPTY_REPLY_MARKERS`
+matches them; drop them once it matches the code (`EmptyBusinessContentOfflineTest`).
+
 **The catalogue's source is `BE-KERR-EAT3-ALL … v03r04.xlsx`** (CIN, 225 rows, with an XPath column), on disk under
 `~/Desktop/Kine-Desk/eAttestV3 & Cancellation/level 3/`. `1ea369d2d` took from it the CE it lacked — 230-232,
 246-247, 264-283 — among which the physiotherapist's rejections: CE 267-271, 274, 279 on the decision reference,

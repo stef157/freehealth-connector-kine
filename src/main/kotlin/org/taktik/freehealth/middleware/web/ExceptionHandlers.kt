@@ -14,6 +14,7 @@ import org.springframework.web.servlet.HandlerMapping
 import org.taktik.connector.technical.exception.MarshallingException
 import org.taktik.connector.technical.exception.SoaErrorException
 import org.taktik.connector.technical.exception.TechnicalConnectorException
+import org.taktik.freehealth.middleware.exception.EmptyBusinessContentException
 import org.taktik.freehealth.middleware.exception.IamTokenExchangeException
 import org.taktik.freehealth.middleware.exception.MissingKeystoreException
 import org.taktik.freehealth.middleware.exception.MissingTokenException
@@ -63,6 +64,16 @@ class ExceptionHandlers {
     fun handleMarshallingException(request: HttpServletRequest, exception: MarshallingException) =
             ExceptionDto(HttpStatus.INTERNAL_SERVER_ERROR, exception, request.servletPath).toResponseEntity()
                 .also { log.error("Unmarshallable message on ${request.servletPath}", exception) }
+                .also { report(request, exception, it) }
+
+    /**
+     * The insurer's reply decrypts to nothing. The request left, so 5xx; 502 because the failure is upstream. The body
+     * carries the conversation ([ExceptionDto.conversationOf]); the log and Sentry get the message, references only.
+     */
+    @ExceptionHandler(EmptyBusinessContentException::class)
+    fun handleEmptyBusinessContentException(request: HttpServletRequest, exception: EmptyBusinessContentException) =
+            ExceptionDto(HttpStatus.BAD_GATEWAY, exception, request.servletPath).toResponseEntity()
+                .also { log.warn("Empty business content on ${request.servletPath}: ${exception.message}") }
                 .also { report(request, exception, it) }
 
     @ExceptionHandler(IllegalArgumentException::class)

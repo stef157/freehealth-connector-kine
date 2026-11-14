@@ -82,6 +82,8 @@ import org.taktik.freehealth.middleware.dto.mycarenet.CommonOutput
 import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetConversation
 import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetError
 import org.taktik.freehealth.middleware.exception.MissingTokenException
+import org.taktik.freehealth.middleware.exception.EmptyBusinessContentException
+import org.taktik.freehealth.middleware.exception.isEmptyBusinessContent
 import org.taktik.freehealth.middleware.service.EattestV3Service
 import org.taktik.freehealth.middleware.service.STSService
 import org.w3c.dom.Document
@@ -310,6 +312,18 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
             val blob = BlobMapper.mapBlobfromBlobType(blobType)
 
             val xades = cancelAttestationResponse.`return`.xadesT
+
+            if (isEmptyBusinessContent(blob.content)) {
+                val output = cancelAttestationResponse.`return`?.commonOutput
+                throw EmptyBusinessContentException(
+                    "eAttest v3 cancel", output?.inputReference, output?.nipReference,
+                    MycarenetConversation().apply {
+                        this.transactionRequest = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
+                        cancelAttestationResponse?.soapResponse?.writeTo(this.soapResponseOutputStream())
+                        cancelAttestationResponse?.soapRequest?.writeTo(this.soapRequestOutputStream())
+                    }
+                )
+            }
 
             val sendTransactionResponse = try {
                 val signatureVerificationResult = xades?.let {
@@ -554,10 +568,26 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
             val blob = BlobMapper.mapBlobfromBlobType(blobType)
             val unsealedData =
                 crypto.unseal(Crypto.SigningPolicySelector.WITHOUT_NON_REPUDIATION, blob.content).contentAsByte
+            // An insurer may answer with nothing inside (OA 900 on acceptance, 12/11/2026): name it, with the
+            // conversation, instead of letting JAXB fail on the first byte of nothing.
+            val emptyReply = { decrypted: ByteArray? ->
+                val output = sendAttestationResponse.`return`?.commonOutput
+                EmptyBusinessContentException(
+                    "eAttest v3 send", output?.inputReference, output?.nipReference,
+                    MycarenetConversation().apply {
+                        this.transactionRequest = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
+                        this.transactionResponse = decrypted?.toString(Charsets.UTF_8)
+                        sendAttestationResponse?.soapResponse?.writeTo(this.soapResponseOutputStream())
+                        sendAttestationResponse?.soapRequest?.writeTo(this.soapRequestOutputStream())
+                    }
+                )
+            }
+            if (isEmptyBusinessContent(unsealedData)) throw emptyReply(null)
             val encryptedKnownContent =
                 MarshallerHelper(EncryptedKnownContent::class.java, EncryptedKnownContent::class.java).toObject(
                     unsealedData
                                                                                                                )
+            if (isEmptyBusinessContent(encryptedKnownContent?.businessContent?.value)) throw emptyReply(unsealedData)
             val xades = encryptedKnownContent!!.xades
             val signatureVerificationResult = xades?.let {
                 val builder = SignatureBuilderFactory.getSignatureBuilder(AdvancedElectronicSignatureEnumeration.XAdES)

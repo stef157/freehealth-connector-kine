@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.http.HttpStatus
 import org.taktik.connector.technical.ws.domain.SoapConversationFaultException
 import org.taktik.connector.technical.ws.domain.soapConversationFaultIn
+import org.taktik.freehealth.middleware.exception.emptyBusinessContentIn
 import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetConversation
 import org.springframework.http.ResponseEntity
 import java.util.*
@@ -30,7 +31,10 @@ class ExceptionDto(
     companion object {
         private const val DEFAULT_EXCEPTION_MESSAGE = "unknown reason"
 
-        /** The conversation of the first [SoapConversationFaultException] in the cause chain, if any. */
+        /**
+         * The conversation of the first [SoapConversationFaultException] in the cause chain, else the one an
+         * [EmptyBusinessContentException] carries, if any.
+         */
         fun conversationOf(exception: Throwable): MycarenetConversation? =
             soapConversationFaultIn(exception)?.let {
                 MycarenetConversation(
@@ -38,7 +42,7 @@ class ExceptionDto(
                     soapRequest = it.soapRequest,
                     soapResponse = it.soapResponse
                 ).apply { businessRequest = it.businessRequest }
-            }
+            } ?: emptyBusinessContentIn(exception)?.mycarenetConversation
     }
 
     constructor(status: HttpStatus, exception: Exception, path: String?) :

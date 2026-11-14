@@ -38,6 +38,9 @@ import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetConversation
  * ⚠️ The message keeps the two phrases of the old one: kine-data's `FhcFault::EMPTY_REPLY_MARKERS` names the case by
  * matching both. Drop them only once it matches [CODE] instead. Like any `mycarenetConversation`, `soapRequest` carries
  * the CIN licence in clear; the envelopes never reach [message] (logs, Sentry).
+ *
+ * The message holds **no apostrophe** outside its one quoted phrase: `SentryScrubber` reads `'…'` as a quoted value,
+ * and an `insurer's` once swallowed everything up to that phrase, references included (KINEDESK-SATELLITE-J).
  */
 class EmptyBusinessContentException(
     operation: String,
@@ -45,7 +48,7 @@ class EmptyBusinessContentException(
     val nipReference: String?,
     val mycarenetConversation: MycarenetConversation
 ) : RuntimeException(
-    "$CODE: $operation — the insurer's reply decrypts to no business content: no acknowledgement, so neither its " +
+    "$CODE: $operation — the reply from the insurer decrypts to no business content: no acknowledgement, so neither its " +
         "errors nor whether the request was recorded can be read from it " +
         "(inputReference=${inputReference ?: "-"}, nipReference=${nipReference ?: "-"}). " +
         "Formerly reported as 'Unable to (un)marchall class … Premature end of file'."

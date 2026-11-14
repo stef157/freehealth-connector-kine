@@ -10,6 +10,7 @@ import org.taktik.freehealth.middleware.dto.ExceptionDto
 import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetConversation
 import org.taktik.freehealth.middleware.exception.EmptyBusinessContentException
 import org.taktik.freehealth.middleware.exception.isEmptyBusinessContent
+import org.taktik.freehealth.middleware.sentry.SentryScrubber
 
 /**
  * An insurer's reply that decrypts to nothing (OA 900 on acceptance, 12/11/2026, Sentry KINEDESK-SATELLITE-H) is a
@@ -57,6 +58,14 @@ class EmptyBusinessContentOfflineTest {
             // kine-data FhcFault::EMPTY_REPLY_MARKERS, both required
             .contains("Premature end of file", "Unable to (un)marchall class")
             .doesNotContain("<request/>", "<response/>")
+    }
+
+    @Test
+    fun theScrubbedMessageStillNamesTheCaseAndItsReferences() {
+        // KINEDESK-SATELLITE-J: an apostrophe in "insurer's" opened a quote the scrubber ran to the next one
+        val scrubbed = SentryScrubber.scrub(emptyReply().message)!!
+        assertThat(scrubbed).startsWith(EmptyBusinessContentException.CODE)
+            .contains("decrypts to no business content", "inputReference=[digits]", "nipReference=NIP-REF-1")
     }
 
     @Test

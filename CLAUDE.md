@@ -973,8 +973,10 @@ eFact is the exception: it carries no `hcpQuality`, the profession is encoded in
   `requireNotNull(x) { "<json path> is required (<zone>)" }` up front, never on a reply. A JAXB failure is a
   `MarshallingException` — still an `IllegalArgumentException` for DMG, which catches it, but answered **500**
   (`a57dbc912`): `MarshallerHelper` reads every SOAP response, and it used to answer 400 after the send. A
-  controller's own `@ExceptionHandler(IllegalArgumentException)` wins over the advice — `EagreementController`
-  delegates `MarshallingException` back to it, and a new one must too. Spring's binding and routing failures
+  controller's own `@ExceptionHandler(IllegalArgumentException)` wins over the advice, so a new one must delegate
+  `MarshallingException` back to it. Since upstream's `fix/eagreement-json-errors` (merged 16/11/2026),
+  `/eagreement`, `/mhm` and `/rnconsult` have no handler of their own: every error there is the advice's JSON
+  `ExceptionDto` — their 400 and 401 used to be a bare string under a JSON route. Spring's binding and routing failures
   answer their own 4xx (`ErrorResponse.statusCode`, `TypeMismatch`/`HttpMessageNotReadable`/`Multipart` → 400;
   `RequestBindingStatusOfflineTest`). Still open: `RetryStrategy` re-POSTs on the next endpoint after an
   `IOException` reading a reply — a server-side duplicate risk, not yet measured.
@@ -992,7 +994,7 @@ eFact is the exception: it carries no `hcpQuality`, the profession is encoded in
   throws a `SoapConversationFaultException` — a `SOAPFaultException` subclass, so every existing `catch` holds —
   carrying the request that left and the fault that came back, and `ExceptionDto` returns them as
   `mycarenetConversation` in the error body, wherever the fault sits in the cause chain (eFact rethrows it as
-  `IllegalStateException(e)`). `EagreementController`'s own fault handler answers that JSON too, still a 502;
+  `IllegalStateException(e)`). eAgreement gets that JSON from the advice too, still a 502;
   it used to answer the fault string alone, so a refused call (SOA-01002) left the client nothing to archive.
   The envelopes never reach `getMessage()` (logs, Sentry); the request carries the licence in clear, as above.
   **The business request too, since the same evening**: measured on the dev, the body had both envelopes and

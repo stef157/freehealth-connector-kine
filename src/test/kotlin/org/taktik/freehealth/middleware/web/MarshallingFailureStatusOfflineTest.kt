@@ -38,11 +38,10 @@ class MarshallingFailureStatusOfflineTest {
         assertThat(response.statusCode.value()).isEqualTo(500)
     }
 
+    // A controller's own handlers win over the advice: one that caught IllegalArgumentException would answer this
+    // failure 400. eAgreement had such a handler until upstream's JSON-errors change dropped them all.
     @Test
-    fun eAgreementsOwnIllegalArgumentHandlerDoesNotTakeIt() {
-        assertThat(ExceptionHandlerMethodResolver(EagreementController::class.java).resolveMethodByThrowable(unmarshallable())!!.name)
-            .isEqualTo("handleMarshallingException")
-        assertThat(ExceptionHandlerMethodResolver(EagreementController::class.java).resolveMethodByThrowable(IllegalArgumentException("x"))!!.name)
-            .isEqualTo("handleBadRequest")
+    fun eAgreementHasNoHandlerOfItsOwnSoTheAdviceTakesIt() {
+        assertThat(ExceptionHandlerMethodResolver(EagreementController::class.java).hasExceptionMappings()).isFalse()
     }
 }

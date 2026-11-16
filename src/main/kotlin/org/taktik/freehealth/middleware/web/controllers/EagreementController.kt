@@ -4,27 +4,18 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.taktik.freehealth.middleware.mapper.MapperFacade
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.bind.annotation.ResponseBody
-import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.taktik.connector.business.domain.agreement.EAgreementResponse
 import org.taktik.freehealth.middleware.domain.eAgreement.EAgreementList
-import org.taktik.freehealth.middleware.exception.MissingTokenException
 import org.taktik.freehealth.middleware.service.EagreementService
 import org.taktik.freehealth.middleware.service.impl.EagreementServiceImpl
 import java.util.*
-import jakarta.servlet.http.HttpServletRequest
-import org.taktik.connector.technical.exception.MarshallingException
-import org.taktik.freehealth.middleware.dto.ExceptionDto
-import org.taktik.freehealth.middleware.web.ExceptionHandlers
 
 /**
  * REST controller for Belgian electronic agreement (eAgreement) operations.
@@ -44,29 +35,6 @@ import org.taktik.freehealth.middleware.web.ExceptionHandlers
 class EagreementController(val eagreementService: EagreementService, val mapper: MapperFacade) {
     @Value("\${mycarenet.timezone}")
     internal val mcnTimezone: String = "Europe/Brussels"
-
-    @ResponseStatus(HttpStatus.UNAUTHORIZED)
-    @ExceptionHandler(MissingTokenException::class)
-    @ResponseBody
-    fun handleUnauthorizedRequest(req: HttpServletRequest, ex: Exception): String = ex.message ?: "unknown reason"
-
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    @ExceptionHandler(IllegalArgumentException::class)
-    @ResponseBody
-    fun handleBadRequest(req: HttpServletRequest, ex: Exception): String = ex.message ?: "unknown reason"
-
-    // A controller's own handlers win over the advice, and the one above would answer this IllegalArgumentException
-    // with a 400 although the reply that failed to unmarshal came back after the request was sent.
-    @ExceptionHandler(MarshallingException::class)
-    fun handleMarshallingException(req: HttpServletRequest, ex: MarshallingException) =
-        ExceptionHandlers().handleMarshallingException(req, ex)
-
-    // Still a 502, but the body is the advice's JSON, which carries the request and the fault envelope
-    // (ExceptionDto.mycarenetConversation). A fault string alone left a refused call — SOA-01002 — with nothing to
-    // debug and nothing to show the CIN. The fault string stays the `message`.
-    @ExceptionHandler(jakarta.xml.ws.soap.SOAPFaultException::class)
-    fun handleSoapFault(req: HttpServletRequest, ex: jakarta.xml.ws.soap.SOAPFaultException) =
-        ExceptionDto(HttpStatus.BAD_GATEWAY, ex, req.servletPath).toResponseEntity()
 
     data class Attachment(
         val type: String,

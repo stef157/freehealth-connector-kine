@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus
 import org.taktik.connector.technical.ws.domain.SoapConversationFaultException
 import org.taktik.connector.technical.ws.domain.soapConversationFaultIn
 import org.taktik.freehealth.middleware.exception.emptyBusinessContentIn
+import org.taktik.freehealth.middleware.exception.unreadableReplyIn
 import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetConversation
 import org.springframework.http.ResponseEntity
 import java.util.*
@@ -33,7 +34,7 @@ class ExceptionDto(
 
         /**
          * The conversation of the first [SoapConversationFaultException] in the cause chain, else the one an
-         * [EmptyBusinessContentException] carries, if any.
+         * [EmptyBusinessContentException] or an [UnreadableReplyException] carries, if any.
          */
         fun conversationOf(exception: Throwable): MycarenetConversation? =
             soapConversationFaultIn(exception)?.let {
@@ -43,6 +44,7 @@ class ExceptionDto(
                     soapResponse = it.soapResponse
                 ).apply { businessRequest = it.businessRequest }
             } ?: emptyBusinessContentIn(exception)?.mycarenetConversation
+                ?: unreadableReplyIn(exception)?.mycarenetConversation
     }
 
     constructor(status: HttpStatus, exception: Exception, path: String?) :

@@ -61,6 +61,7 @@ import org.taktik.connector.business.mycarenetdomaincommons.util.McnConfigUtil
 import org.taktik.connector.technical.config.ConfigFactory
 import org.taktik.connector.technical.exception.TechnicalConnectorException
 import org.taktik.connector.technical.exception.TechnicalConnectorExceptionValues
+import org.taktik.connector.technical.exception.MarshallingException
 import org.taktik.connector.technical.exception.UnsealConnectorException
 import org.taktik.connector.technical.idgenerator.IdGeneratorFactory
 import org.taktik.connector.technical.service.etee.Crypto
@@ -83,6 +84,7 @@ import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetConversation
 import org.taktik.freehealth.middleware.dto.mycarenet.MycarenetError
 import org.taktik.freehealth.middleware.exception.MissingTokenException
 import org.taktik.freehealth.middleware.exception.EmptyBusinessContentException
+import org.taktik.freehealth.middleware.exception.UnreadableReplyException
 import org.taktik.freehealth.middleware.exception.isEmptyBusinessContent
 import org.taktik.freehealth.middleware.service.EattestV3Service
 import org.taktik.freehealth.middleware.service.STSService
@@ -323,7 +325,8 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
                 )
             }
 
-            val sendTransactionResponse = try {
+            // A non-empty reply JAXB cannot read is named, with the conversation, like the empty one above.
+            val sendTransactionResponse = try { try {
                 val signatureVerificationResult = xades?.let {
                     val builder =
                         SignatureBuilderFactory.getSignatureBuilder(AdvancedElectronicSignatureEnumeration.XAdES_T)
@@ -342,6 +345,17 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
                     SendTransactionResponse::class.java,
                     SendTransactionResponse::class.java
                                 ).toObject(blob.content)
+            } } catch (ex: MarshallingException) {
+                val output = cancelAttestationResponse.`return`?.commonOutput
+                throw UnreadableReplyException(
+                    "eAttest v3 cancel", output?.inputReference, output?.nipReference,
+                    MycarenetConversation().apply {
+                        this.transactionRequest = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
+                        cancelAttestationResponse?.soapResponse?.writeTo(this.soapResponseOutputStream())
+                        cancelAttestationResponse?.soapRequest?.writeTo(this.soapRequestOutputStream())
+                    },
+                    ex
+                )
             }
 
             val errors = errorsOf(sendTransactionResponse.acknowledge.errors, requestXml)
@@ -561,93 +575,90 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
                 freehealthEattestService.sendAttestion(samlToken, sendAttestationRequest)
             }
 
-            val blobType = sendAttestationResponse.`return`.detail
-            val blob = BlobMapper.mapBlobfromBlobType(blobType)
-            val unsealedData =
-                crypto.unseal(Crypto.SigningPolicySelector.WITHOUT_NON_REPUDIATION, blob.content).contentAsByte
-            // An insurer may answer with nothing inside (OA 900 on acceptance, 12/11/2026): name it, with the
-            // conversation, instead of letting JAXB fail on the first byte of nothing.
-            val emptyReply = { decrypted: ByteArray? ->
-                val output = sendAttestationResponse.`return`?.commonOutput
-                EmptyBusinessContentException(
-                    "eAttest v3 send", output?.inputReference, output?.nipReference,
-                    MycarenetConversation().apply {
-                        this.transactionRequest = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
-                        this.transactionResponse = decrypted?.toString(Charsets.UTF_8)
-                        sendAttestationResponse?.soapResponse?.writeTo(this.soapResponseOutputStream())
-                        sendAttestationResponse?.soapRequest?.writeTo(this.soapRequestOutputStream())
-                    }
-                )
-            }
-            if (isEmptyBusinessContent(unsealedData)) throw emptyReply(null)
-            val encryptedKnownContent =
-                MarshallerHelper(EncryptedKnownContent::class.java, EncryptedKnownContent::class.java).toObject(
-                    unsealedData
-                                                                                                               )
-            if (isEmptyBusinessContent(encryptedKnownContent?.businessContent?.value)) throw emptyReply(unsealedData)
-            val xades = encryptedKnownContent!!.xades
-            val signatureVerificationResult = xades?.let {
-                val builder = SignatureBuilderFactory.getSignatureBuilder(AdvancedElectronicSignatureEnumeration.XAdES)
-                val options = emptyMap<String, Any>()
-                builder.verify(unsealedData, it, options)
-            } ?: SignatureVerificationResult().apply {
-                errors.add(SignatureVerificationError.SIGNATURE_NOT_PRESENT)
-            }
-
-            val decryptedAndVerifiedResponse =
-                AttestV3BuilderResponse(
-                    MarshallerHelper(
-                        SendTransactionResponse::class.java,
-                        SendTransactionResponse::class.java
-                                    ).toObject(encryptedKnownContent.businessContent.value), signatureVerificationResult
-                                       )
-
-            val errors = errorsOf(decryptedAndVerifiedResponse.sendTransactionResponse.acknowledge.errors, requestXml)
-            val commonOutput = sendAttestationResponse.`return`.commonOutput
-            decryptedAndVerifiedResponse.sendTransactionResponse?.kmehrmessage?.folders?.firstOrNull()?.let { folder ->
-                SendAttestResultWithResponse(
-                    acknowledge = EattestAcknowledgeType(
-                        iscomplete = decryptedAndVerifiedResponse.sendTransactionResponse.acknowledge.isIscomplete,
-                        errors = errors
-                                                        ),
-                    invoicingNumber = folder.transactions.find { it.cds.any { it.s == CD_TRANSACTION_MYCARENET && it.value == "cga" } }?.let {
-                        it.item.find { it.cds.any { it.s == CD_ITEM_MYCARENET && it.value == "invoicingnumber" } }
-                            ?.contents?.firstOrNull()?.texts?.firstOrNull()?.value
-                    },
-                    attest = Eattest(codes = folder.transactions?.filter { it.cds.any { it.s == CD_TRANSACTION_MYCARENET && it.value == "cgd" } }?.map { t ->
-                        Eattest.EattestCode(
-                            riziv = t.item.find { it.cds.any { it.s == CD_ITEM && it.value == "claim" } }?.contents?.mapNotNull { it.cds?.find { it.s == CD_NIHDI }?.value }?.firstOrNull(),
-                            fee = t.item.find { it.cds.any { it.s == CD_ITEM_MYCARENET && it.value == "fee" } }?.cost?.decimal?.toDouble()
-                                           )
-                    } ?: listOf()),
-                    xades = xades,
-                    commonOutput = CommonOutput(commonOutput?.inputReference, commonOutput?.nipReference, commonOutput?.outputReference),
-                    mycarenetConversation = MycarenetConversation().apply {
-                        this.transactionResponse = MarshallerHelper(SendTransactionResponse::class.java, SendTransactionResponse::class.java).toXMLByteArray(decryptedAndVerifiedResponse.sendTransactionResponse).toString(Charsets.UTF_8)
-                        this.transactionRequest = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
-                        sendAttestationResponse?.soapResponse?.writeTo(this.soapResponseOutputStream())
-                        sendAttestationResponse?.soapRequest?.writeTo(this.soapRequestOutputStream())
-                    },
-                    kmehrMessage = encryptedKnownContent?.businessContent?.value,
-                    timestamp = now.toString("yyyyMMddHHmmss")
-                                            )
-            } ?: SendAttestResultWithResponse(
-                acknowledge = EattestAcknowledgeType(
-                    iscomplete = decryptedAndVerifiedResponse.sendTransactionResponse.acknowledge.isIscomplete,
-                    errors = errors
-                                                    ),
-                xades = xades,
-                mycarenetConversation = MycarenetConversation().apply {
-                    this.transactionResponse = MarshallerHelper(SendTransactionResponse::class.java, SendTransactionResponse::class.java).toXMLByteArray(decryptedAndVerifiedResponse.sendTransactionResponse).toString(Charsets.UTF_8)
-                    this.transactionRequest = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
+            val transactionRequestXml = MarshallerHelper(SendTransactionRequest::class.java, SendTransactionRequest::class.java).toXMLByteArray(sendTransactionRequest).toString(Charsets.UTF_8)
+            val output = sendAttestationResponse.`return`?.commonOutput
+            val conversationWith = { decrypted: ByteArray? ->
+                MycarenetConversation().apply {
+                    this.transactionRequest = transactionRequestXml
+                    this.transactionResponse = decrypted?.toString(Charsets.UTF_8)
                     sendAttestationResponse?.soapResponse?.writeTo(this.soapResponseOutputStream())
                     sendAttestationResponse?.soapRequest?.writeTo(this.soapRequestOutputStream())
+                }
+            }
+            // An insurer may answer with nothing inside (OA 900 on acceptance, 12/11/2026), or with something the
+            // connector cannot read: name each, with the conversation, instead of a bare 500 from JAXB or the unsealer.
+            val reply = EattestV3SendReplyReader(
+                unseal = { crypto.unseal(Crypto.SigningPolicySelector.WITHOUT_NON_REPUDIATION, it).contentAsByte },
+                verifyInnerXades = { unsealed, xades ->
+                    SignatureBuilderFactory.getSignatureBuilder(AdvancedElectronicSignatureEnumeration.XAdES)
+                        .verify(unsealed, xades, emptyMap<String, Any>())
                 },
-                kmehrMessage = encryptedKnownContent?.businessContent?.value,
-                timestamp = now.toString("yyyyMMddHHmmss")
-                                             )
+                emptyReply = { decrypted ->
+                    EmptyBusinessContentException("eAttest v3 send", output?.inputReference, output?.nipReference, conversationWith(decrypted))
+                },
+                unreadableReply = { cause, decrypted ->
+                    UnreadableReplyException("eAttest v3 send", output?.inputReference, output?.nipReference, conversationWith(decrypted), cause)
+                }
+            ).read(sendAttestationResponse.`return`?.detail)
+
+            sendAttestResultOf(reply, requestXml, transactionRequestXml, output, now.toString("yyyyMMddHHmmss")) {
+                sendAttestationResponse?.soapResponse?.writeTo(it.soapResponseOutputStream())
+                sendAttestationResponse?.soapRequest?.writeTo(it.soapRequestOutputStream())
+            }
         }
 
+    }
+
+    /**
+     * What a send reply becomes for the caller, whichever way its detail was read ([EattestV3SendReplyReader]). The
+     * acknowledgement errors are rendered against our own request ([errorsOf]), so a refusal reaches the caller as a
+     * refusal. ⚠️ Without a folder (a refusal usually has none) `commonOutput` is left out — as it always was; kept
+     * as is, not decided here.
+     */
+    internal fun sendAttestResultOf(
+        reply: EattestV3SendReply,
+        requestXml: ByteArray,
+        transactionRequestXml: String,
+        commonOutput: CommonOutputType?,
+        timestamp: String,
+        writeSoap: (MycarenetConversation) -> Unit = {}
+    ): SendAttestResultWithResponse {
+        val sendTransactionResponse = reply.sendTransactionResponse
+        val errors = errorsOf(sendTransactionResponse.acknowledge.errors, requestXml)
+        val acknowledge = EattestAcknowledgeType(iscomplete = sendTransactionResponse.acknowledge.isIscomplete, errors = errors)
+        val conversation = {
+            MycarenetConversation().apply {
+                this.transactionResponse = MarshallerHelper(SendTransactionResponse::class.java, SendTransactionResponse::class.java).toXMLByteArray(sendTransactionResponse).toString(Charsets.UTF_8)
+                this.transactionRequest = transactionRequestXml
+                writeSoap(this)
+            }
+        }
+        return sendTransactionResponse.kmehrmessage?.folders?.firstOrNull()?.let { folder ->
+            SendAttestResultWithResponse(
+                acknowledge = acknowledge,
+                invoicingNumber = folder.transactions.find { it.cds.any { it.s == CD_TRANSACTION_MYCARENET && it.value == "cga" } }?.let {
+                    it.item.find { it.cds.any { it.s == CD_ITEM_MYCARENET && it.value == "invoicingnumber" } }
+                        ?.contents?.firstOrNull()?.texts?.firstOrNull()?.value
+                },
+                attest = Eattest(codes = folder.transactions?.filter { it.cds.any { it.s == CD_TRANSACTION_MYCARENET && it.value == "cgd" } }?.map { t ->
+                    Eattest.EattestCode(
+                        riziv = t.item.find { it.cds.any { it.s == CD_ITEM && it.value == "claim" } }?.contents?.mapNotNull { it.cds?.find { it.s == CD_NIHDI }?.value }?.firstOrNull(),
+                        fee = t.item.find { it.cds.any { it.s == CD_ITEM_MYCARENET && it.value == "fee" } }?.cost?.decimal?.toDouble()
+                                       )
+                } ?: listOf()),
+                xades = reply.xades,
+                commonOutput = CommonOutput(commonOutput?.inputReference, commonOutput?.nipReference, commonOutput?.outputReference),
+                mycarenetConversation = conversation(),
+                kmehrMessage = reply.kmehrMessage,
+                timestamp = timestamp
+                                        )
+        } ?: SendAttestResultWithResponse(
+            acknowledge = acknowledge,
+            xades = reply.xades,
+            mycarenetConversation = conversation(),
+            kmehrMessage = reply.kmehrMessage,
+            timestamp = timestamp
+                                         )
     }
 
     @Throws(TechnicalConnectorException::class)

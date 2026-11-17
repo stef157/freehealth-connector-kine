@@ -19,6 +19,7 @@ import org.taktik.freehealth.middleware.exception.IamTokenExchangeException
 import org.taktik.freehealth.middleware.exception.MissingKeystoreException
 import org.taktik.freehealth.middleware.exception.MissingTokenException
 import org.taktik.freehealth.middleware.exception.UnauthorizedException
+import org.taktik.freehealth.middleware.exception.UnreadableReplyException
 import be.fgov.ehealth.commons.protocol.v2.StatusResponseType
 import org.taktik.freehealth.middleware.dto.ExceptionDto
 import java.io.EOFException
@@ -74,6 +75,17 @@ class ExceptionHandlers {
     fun handleEmptyBusinessContentException(request: HttpServletRequest, exception: EmptyBusinessContentException) =
             ExceptionDto(HttpStatus.BAD_GATEWAY, exception, request.servletPath).toResponseEntity()
                 .also { log.warn("Empty business content on ${request.servletPath}: ${exception.message}") }
+                .also { report(request, exception, it) }
+
+    /**
+     * The insurer's reply could not be read (unseal or JAXB failed on a non-empty content). Same contract as the empty
+     * reply: the request left, so 5xx; 502 because the failure is upstream of our client; the body carries the
+     * conversation. The cause is logged here with its stack, never in the message (see [UnreadableReplyException]).
+     */
+    @ExceptionHandler(UnreadableReplyException::class)
+    fun handleUnreadableReplyException(request: HttpServletRequest, exception: UnreadableReplyException) =
+            ExceptionDto(HttpStatus.BAD_GATEWAY, exception, request.servletPath).toResponseEntity()
+                .also { log.warn("Unreadable reply on ${request.servletPath}: ${exception.message}", exception.cause) }
                 .also { report(request, exception, it) }
 
     @ExceptionHandler(IllegalArgumentException::class)

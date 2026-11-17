@@ -1,0 +1,84 @@
+<ns2:sendResponse xmlns="urn:be:cin:mycarenet:esb:common:v2" xmlns:ns2="urn:be:cin:nip:sync:generic" xmlns:ns4="urn:be:cin:types:v1" xmlns:xmime="http://www.w3.org/2005/05/xmlmime">
+            <ns2:return>
+                <ns2:CommonOutput>
+                    <InputReference>
+                        20261114144007
+                    </InputReference>
+                    <NIPReference>
+                        IEATb612cb55-88fb-4b60-89c8-cdb6ad3b2fce
+                    </NIPReference>
+                    <OutputReference>
+                        TEAT0007885151
+                    </OutputReference>
+                </ns2:CommonOutput>
+                <ns2:Detail ContentEncoding="none" ContentType="text/xml" MessageName="E-ATTEST" MessageVersion="3.0">
+                    <ns5:SendTransactionResponse xmlns="http://www.ehealth.fgov.be/messageservices/core/v1" xmlns:ns2="http://www.ehealth.fgov.be/standards/kmehr/schema/v1" xmlns:ns3="http://www.w3.org/2001/04/xmlenc#" xmlns:ns4="http://www.w3.org/2000/09/xmldsig#" xmlns:ns5="http://www.ehealth.fgov.be/messageservices/protocol/v1" messageProtocoleSchemaVersion="1.34">
+                        <response>
+                            <id S="ID-KMEHR" SV="1.0">
+                                900.IEATb612cb55-88fb-4b60-89c8-cdb6ad3b2fce
+                            </id>
+                            <author>
+                                <ns2:hcparty>
+                                    <ns2:id S="ID-INSURANCE" SV="1.1">
+                                        900
+                                    </ns2:id>
+                                    <ns2:cd S="CD-HCPARTY" SV="1.16">
+                                        orginsurance
+                                    </ns2:cd>
+                                </ns2:hcparty>
+                            </author>
+                            <date>
+                                2026-11-14
+                            </date>
+                            <time>
+                                14:40:08
+                            </time>
+                            <request>
+                                <id S="ID-KMEHR" SV="1.0">
+                                    33333333333.20261114144007
+                                </id>
+                                <author>
+                                    <ns2:hcparty>
+                                        <ns2:id S="ID-HCPARTY" SV="1.0">
+                                            33333333333
+                                        </ns2:id>
+                                        <ns2:id S="INSS" SV="1.0">
+                                            44444444444
+                                        </ns2:id>
+                                        <ns2:cd S="CD-HCPARTY" SV="1.16">
+                                            persphysiotherapist
+                                        </ns2:cd>
+                                        <ns2:firstname>
+                                            Prenom
+                                        </ns2:firstname>
+                                        <ns2:familyname>
+                                            Nom
+                                        </ns2:familyname>
+                                    </ns2:hcparty>
+                                </author>
+                                <date>
+                                    2026-11-14
+                                </date>
+                                <time>
+                                    14:40:07
+                                </time>
+                            </request>
+                        </response>
+                        <acknowledge>
+                            <iscomplete>
+                                false
+                            </iscomplete>
+                            <error>
+                                <ns2:cd S="CD-ERROR" SV="1.0">
+                                    267
+                                </ns2:cd>
+                                <ns2:description L="en"/>
+                                <ns2:url>
+                                    *[local-name()='SendTransactionRequest']/*[local-name()='kmehrmessage']/*[local-name()='folder']/*[local-name()='transaction'][*[local-name()='cd' and text()='cgd']][1]/*[local-name()='item'][*[local-name()='cd' and text()='decisionreference']]/*[local-name()='content']/*[local-name()='id' and @SL='OAreferencesystemname']
+                                </ns2:url>
+                            </error>
+                        </acknowledge>
+                    </ns5:SendTransactionResponse>
+                </ns2:Detail>
+            </ns2:return>
+        </ns2:sendResponse>

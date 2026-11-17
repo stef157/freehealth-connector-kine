@@ -466,6 +466,37 @@ class EattestV3ErrorRenderingOfflineTest {
             .isEqualTo("12345678901234567890")
     }
 
+    /**
+     * **HR-Rail, OA 900, acceptance, 14/11/2026: the same CE 267, answered with the detail in clear.** The reply is
+     * read by [EattestV3SendReplyReader] without unsealing, and goes through the very result building of a sealed
+     * reply ([EattestV3ServiceImpl.sendAttestResultOf]): the caller gets a refusal on the decision reference, not an
+     * error. The resource is the piece's `SendTransactionResponse`, compacted (see [EattestV3SendReplyReaderOfflineTest]);
+     * its url is the insurer's own, `[1]` and `and text()=` included.
+     */
+    @Test
+    fun aRefusalAnsweredInClearReachesTheCallerAsARefusal() {
+        val kmehr = javaClass.getResourceAsStream("hr-rail-267-cleartext-send-transaction-response.xml")!!.readBytes()
+        val reply = EattestV3SendReplyReader(
+            unseal = { error("a detail in clear must never reach the unsealer") },
+            verifyInnerXades = { _, _ -> error("no inner XAdES") },
+            emptyReply = { IllegalStateException("not empty") },
+            unreadableReply = { e, _ -> IllegalStateException("not unreadable", e) }
+        ).read(be.fgov.ehealth.mycarenet.commons.core.v4.BlobType().apply { value = kmehr; contentEncoding = "none" })
+
+        val result = service.sendAttestResultOf(reply, cgdRequest(), "<SendTransactionRequest/>", null, "20261114144008")
+
+        assertThat(result.acknowledge!!.iscomplete).isFalse()
+        val error = result.acknowledge!!.errors!!.single()
+        assertThat(error.code).isEqualTo("267")
+        assertThat(error.uid).isEqualTo("167")
+        assertThat(error.path).isEqualTo(
+            "/SendTransactionRequest/kmehrmessage/folder/transaction[cgd]/item[decisionreference]/content/id[OAreferencesystemname]"
+        )
+        assertThat(result.kmehrMessage).isEqualTo(kmehr)
+        assertThat(result.xades).isNull()
+        assertThat(result.mycarenetConversation!!.transactionResponse).contains("267")
+    }
+
     /** Every decision-reference code of the procedure lands on its own entry, not on a neighbour's. */
     @Test
     fun eachDecisionReferenceCodeHasItsOwnEntry() {

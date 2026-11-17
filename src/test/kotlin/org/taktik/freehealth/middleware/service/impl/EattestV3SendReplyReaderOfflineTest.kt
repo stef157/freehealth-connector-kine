@@ -35,9 +35,13 @@ class EattestV3SendReplyReaderOfflineTest {
         transactionRequest = "<SendTransactionRequest/>"
     )
 
-    private fun reader(unseal: (ByteArray) -> ByteArray?) = EattestV3SendReplyReader(
+    private fun reader(
+        verifyEnvelopeXadesT: (ByteArray) -> SignatureVerificationResult = { error("no Xades-T to verify") },
+        unseal: (ByteArray) -> ByteArray?
+    ) = EattestV3SendReplyReader(
         unseal = unseal,
         verifyInnerXades = { _, _ -> SignatureVerificationResult() },
+        verifyEnvelopeXadesT = verifyEnvelopeXadesT,
         emptyReply = { decrypted ->
             EmptyBusinessContentException("eAttest v3 send", "20261117100000", "NIP-REF-1",
                 conversation.apply { transactionResponse = decrypted?.toString(Charsets.UTF_8) })
@@ -68,7 +72,7 @@ class EattestV3SendReplyReaderOfflineTest {
             "<response/><acknowledge><iscomplete>true</iscomplete></acknowledge></ns5:SendTransactionResponse>").toByteArray()
 
     private fun unreadable(unseal: (ByteArray) -> ByteArray?): UnreadableReplyException {
-        val thrown = catchThrowable { reader(unseal).read(detail(sealedBytes())) }
+        val thrown = catchThrowable { reader(unseal = unseal).read(detail(sealedBytes())) }
         assertThat(thrown).isInstanceOf(UnreadableReplyException::class.java)
         return thrown as UnreadableReplyException
     }
@@ -149,5 +153,88 @@ class EattestV3SendReplyReaderOfflineTest {
         assertThat(body.soapResponse).isEqualTo("<response/>")
         assertThat(body.transactionRequest).isEqualTo("<SendTransactionRequest/>")
         assertThat(body.transactionResponse).isEqualTo("this is not xml")
+    }
+
+    // ---- A detail in clear (HR-Rail, OA 900, acceptance, 14/11/2026) ----
+
+    /**
+     * The `SendTransactionResponse` of kine-data's `tests/fixtures/eattest/hr-rail-267-cleartext.xml` (anonymised, MPTI
+     * test identifiers), extracted from its `Detail`. ⚠️ **Compacted**: the piece is pretty-printed — blanks inside
+     * `<cd>`, `<iscomplete>`, `<url>` — which suggests a decoded view of the insurer's tracking rather than the bytes
+     * on the wire, and a `@XmlValue String` keeps those blanks (`"\n   267\n  "` would match no catalogue entry). The
+     * resource strips the whitespace between tags and around text, nothing else.
+     */
+    private val hrRail267 = javaClass.getResourceAsStream("hr-rail-267-cleartext-send-transaction-response.xml")!!.readBytes()
+
+    @Test
+    fun aDetailInClearIsReadAsIsAndItsRefusalSurfaces() {
+        val reply = reader { error("a detail in clear must never reach the unsealer") }
+            .read(detail(hrRail267, contentEncryption = null))
+
+        assertThat(reply.cleartext).isTrue()
+        assertThat(reply.kmehrMessage).isEqualTo(hrRail267)
+        assertThat(reply.decrypted).isNull()
+        val acknowledge = reply.sendTransactionResponse.acknowledge
+        assertThat(acknowledge.isIscomplete).isFalse()
+        val error = acknowledge.errors.single()
+        assertThat(error.cds.map { it.value }).containsExactly("267")
+        assertThat(error.url).contains("decisionreference", "OAreferencesystemname")
+        assertThat(reply.xades).describedAs("no XAdES in the detail, none on the envelope").isNull()
+        assertThat(reply.signatureVerificationResult.errors).containsExactly(SignatureVerificationError.SIGNATURE_NOT_PRESENT)
+    }
+
+    @Test
+    fun theEnvelopeXadesTSignsADetailInClear() {
+        val xadesT = "<Xades-T/>".toByteArray()
+        var verified: ByteArray? = null
+        val reply = reader(verifyEnvelopeXadesT = { verified = it; SignatureVerificationResult() }) { error("not unsealed") }
+            .read(detail(hrRail267, contentEncryption = null), xadesT)
+
+        assertThat(verified).isEqualTo(xadesT)
+        assertThat(reply.xades).isEqualTo(xadesT)
+        assertThat(reply.signatureVerificationResult.errors).isEmpty()
+    }
+
+    @Test
+    fun theDiscriminantTakesNothingSealedForClear() {
+        assertThat(EattestV3SendReplyReader.isCleartext(detail(hrRail267, contentEncryption = null))).isTrue()
+        assertThat(EattestV3SendReplyReader.isCleartext(detail(hrRail267, contentEncryption = "encryptedForKnownRecipient")))
+            .describedAs("announced as encrypted: the attribute alone sends it to the unsealer")
+            .isFalse()
+        assertThat(EattestV3SendReplyReader.isCleartext(detail(sealedBytes(), contentEncryption = null)))
+            .describedAs("CMS bytes with the attribute left out")
+            .isFalse()
+        assertThat(EattestV3SendReplyReader.isCleartext(detail(encryptedKnownContent(acceptedResponse), contentEncryption = null)))
+            .describedAs("an EncryptedKnownContent is not the response itself")
+            .isFalse()
+        assertThat(EattestV3SendReplyReader.isCleartext(detail(
+            "<SendTransactionResponse xmlns=\"http://www.ehealth.fgov.be/messageservices/core/v1\"/>".toByteArray(), contentEncryption = null)))
+            .describedAs("the right name in the wrong namespace")
+            .isFalse()
+        assertThat(EattestV3SendReplyReader.isCleartext(detail(ByteArray(0), contentEncryption = null))).isFalse()
+        assertThat(EattestV3SendReplyReader.isCleartext(null)).isFalse()
+    }
+
+    /** A sealed detail goes to the unsealer exactly as before: the clear path does not catch it. */
+    @Test
+    fun aSealedDetailIsUnsealedEvenWhenItsAttributeIsMissing() {
+        var unsealed = false
+        val reply = reader { unsealed = true; encryptedKnownContent(acceptedResponse) }
+            .read(detail(sealedBytes(), contentEncryption = null))
+
+        assertThat(unsealed).isTrue()
+        assertThat(reply.cleartext).isFalse()
+    }
+
+    @Test
+    fun aDetailInClearJaxbCannotReadIsAnUnreadableReplyCarryingIt() {
+        val truncated = hrRail267.copyOf(hrRail267.size / 2)
+        val thrown = catchThrowable { reader { error("not unsealed") }.read(detail(truncated, contentEncryption = null)) }
+
+        assertThat(thrown).isInstanceOf(UnreadableReplyException::class.java)
+        val e = thrown as UnreadableReplyException
+        assertThat(e.cause).isInstanceOf(MarshallingException::class.java)
+        assertThat(e.mycarenetConversation.transactionResponse).isEqualTo(truncated.toString(Charsets.UTF_8))
+        assertThat(e.message).doesNotContain("Premature end of file")
     }
 }

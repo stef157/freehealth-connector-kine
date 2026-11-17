@@ -427,6 +427,22 @@ KINEDESK-SATELLITE-H). `EmptyBusinessContentException` carries `mycarenetConvers
 / `nipReference`. **The message keeps both old phrases on purpose**: kine-data's `FhcFault::EMPTY_REPLY_MARKERS`
 matches them; drop them once it matches the code (`EmptyBusinessContentOfflineTest`).
 
+**A reply that is there but cannot be read is a named 502, `UNREADABLE_REPLY`** (lot FHC-CLAIR, 17/11/2026): the send
+detail does not unseal (`UnsealConnectorException`), or JAXB fails on a non-empty content (`MarshallingException`, send
+and cancel). `UnreadableReplyException` carries the conversation like the empty case; its message starts with the code
+and **never quotes its cause** — a truncated XML may say `Premature end of file`, which kine-data reads as an empty
+reply. kine-data's `FhcFault` classes the code as an unknown outcome, never as a proof of no send.
+
+**A send reply whose detail is in clear is read as is** (same lot). HR-Rail (OA 900, acceptance, 14/11/2026) answered a
+CE 267 with the `SendTransactionResponse` straight in the `Detail`, no `ContentEncryption`, no XAdES inside — where the
+CIN workbook wants it sealed. `EattestV3SendReplyReader.isCleartext` decides on the bytes, before any unseal: no
+`contentEncryption` attribute **and** a root element `{…/messageservices/protocol/v1}SendTransactionResponse`
+(hardened StAX). The signature is then the envelope's `Xades-T`, verified as `cancelAttest` does
+(`SIGNATURE_NOT_PRESENT` when absent). Never "try unseal, catch, read as XML". Measured offline only
+(`EattestV3SendReplyReaderOfflineTest`, `EattestV3ErrorRenderingOfflineTest.aRefusalAnsweredInClearReachesTheCallerAsARefusal`),
+on a piece that is probably a decoded, pretty-printed view and was compacted for the test: no real cleartext reply
+has crossed this code yet.
+
 **The catalogue's source is `BE-KERR-EAT3-ALL … v03r04.xlsx`** (CIN, 225 rows, with an XPath column), on disk under
 `~/Desktop/Kine-Desk/eAttestV3 & Cancellation/level 3/`. `1ea369d2d` took from it the CE it lacked — 230-232,
 246-247, 264-283 — among which the physiotherapist's rejections: CE 267-271, 274, 279 on the decision reference,

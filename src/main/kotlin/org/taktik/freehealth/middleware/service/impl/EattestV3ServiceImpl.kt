@@ -593,13 +593,25 @@ class EattestV3ServiceImpl(private val stsService: STSService, private val keyDe
                     SignatureBuilderFactory.getSignatureBuilder(AdvancedElectronicSignatureEnumeration.XAdES)
                         .verify(unsealed, xades, emptyMap<String, Any>())
                 },
+                // A detail in clear (HR-Rail, 14/11/2026) is signed, if at all, by the envelope's Xades-T, which
+                // cancelAttest already verifies this way. A verification that throws must not lose the refusal
+                // the detail carries: it is reported as not verified, the reply is still read.
+                verifyEnvelopeXadesT = { xadesT ->
+                    try {
+                        SignatureBuilderFactory.getSignatureBuilder(AdvancedElectronicSignatureEnumeration.XAdES_T)
+                            .verify(this.appendRequestToDataToVerify(sendAttestationResponse, sendAttestationRequest), xadesT, mapOf("followNestedManifest" to true))
+                    } catch (e: Exception) {
+                        log.warn("eattestv3: the Xades-T of a cleartext send reply could not be verified", e)
+                        SignatureVerificationResult().apply { errors.add(SignatureVerificationError.SIGNATURE_COULD_NOT_BE_VERIFIED) }
+                    }
+                },
                 emptyReply = { decrypted ->
                     EmptyBusinessContentException("eAttest v3 send", output?.inputReference, output?.nipReference, conversationWith(decrypted))
                 },
                 unreadableReply = { cause, decrypted ->
                     UnreadableReplyException("eAttest v3 send", output?.inputReference, output?.nipReference, conversationWith(decrypted), cause)
                 }
-            ).read(sendAttestationResponse.`return`?.detail)
+            ).read(sendAttestationResponse.`return`?.detail, sendAttestationResponse.`return`?.xadesT?.value)
 
             sendAttestResultOf(reply, requestXml, transactionRequestXml, output, now.toString("yyyyMMddHHmmss")) {
                 sendAttestationResponse?.soapResponse?.writeTo(it.soapResponseOutputStream())

@@ -29,20 +29,27 @@ import org.taktik.connector.technical.exception.MarshallingException
 import org.taktik.connector.technical.exception.UnsealConnectorException
 import org.taktik.connector.technical.utils.MarshallerHelper
 import org.taktik.freehealth.middleware.exception.isEmptyBusinessContent
+import java.io.ByteArrayInputStream
+import javax.xml.stream.XMLInputFactory
+import javax.xml.stream.XMLStreamConstants
+import javax.xml.stream.XMLStreamException
 
 /**
  * The business content of an eAttest v3 send reply, read out of its `Detail`.
  *
  * @property kmehrMessage the KMEHR bytes the caller gets back as `kmehrMessage`
- * @property xades the signature that came with it: the XAdES inside the `EncryptedKnownContent`
- * @property decrypted what the detail unsealed to, for the conversation
+ * @property xades the signature that came with it: the XAdES inside the `EncryptedKnownContent` for a sealed detail,
+ * the envelope's `Xades-T` for a cleartext one
+ * @property decrypted what the detail unsealed to, for the conversation; null for a cleartext detail
+ * @property cleartext true when the detail held the KMEHR response in clear
  */
 internal class EattestV3SendReply(
     val sendTransactionResponse: SendTransactionResponse,
     val kmehrMessage: ByteArray,
     val xades: ByteArray?,
     val signatureVerificationResult: SignatureVerificationResult,
-    val decrypted: ByteArray?
+    val decrypted: ByteArray?,
+    val cleartext: Boolean = false
 )
 
 /**
@@ -57,16 +64,41 @@ internal class EattestV3SendReply(
  *
  * Only [UnsealConnectorException] and [MarshallingException] become an unreadable reply: anything else is not a
  * reading failure, and the empty-reply exceptions must cross untouched.
+ *
+ * ## A detail in clear
+ *
+ * The CIN workbook (`CIN Messages definition eattest v3.xlsx`, sheet GenSync, row `E-ATTEST`, as transcribed by
+ * kine-data's EAT-CLAIR report of 17/11/2026) wants the send reply sealed: `EncryptedKnownContent` around the KMEHR,
+ * `@ContentEncryption = encryptedForKnownRecipient`. HR-Rail (OA 900, acceptance, 14/11/2026) answered a refusal —
+ * CE 267 on `decisionreference` — with the `SendTransactionResponse` straight in the detail, no `ContentEncryption`,
+ * no XAdES inside. Handed to the unsealer, that refusal was lost.
+ *
+ * Such a detail is recognised **on its bytes** before anything is unsealed ([isCleartext]): no `contentEncryption`
+ * attribute, and a content whose root element is the protocol `SendTransactionResponse`. It is then read as is, and
+ * its signature is the envelope's `Xades-T`, verified as `cancelAttest` does (its absence is `SIGNATURE_NOT_PRESENT`).
+ * Never by trying the unsealer and falling back on its failure: an unseal that fails on a sealed detail is an
+ * unreadable reply, not a cue to read the CMS bytes as XML.
  */
 internal class EattestV3SendReplyReader(
     private val unseal: (ByteArray) -> ByteArray?,
     private val verifyInnerXades: (unsealed: ByteArray, xades: ByteArray) -> SignatureVerificationResult,
+    private val verifyEnvelopeXadesT: (xadesT: ByteArray) -> SignatureVerificationResult = { signatureNotPresent() },
     private val emptyReply: (decrypted: ByteArray?) -> RuntimeException,
     private val unreadableReply: (cause: Exception, decrypted: ByteArray?) -> RuntimeException
 ) {
-    fun read(detail: BlobType?): EattestV3SendReply {
+    fun read(detail: BlobType?, envelopeXadesT: ByteArray? = null): EattestV3SendReply {
         val content = detail?.value
         if (isEmptyBusinessContent(content)) throw emptyReply(null)
+
+        if (isCleartext(detail)) {
+            val sendTransactionResponse = try {
+                sendTransactionResponseOf(content!!)
+            } catch (e: MarshallingException) {
+                throw unreadableReply(e, content)
+            }
+            val signatureVerificationResult = envelopeXadesT?.let { verifyEnvelopeXadesT(it) } ?: signatureNotPresent()
+            return EattestV3SendReply(sendTransactionResponse, content!!, envelopeXadesT, signatureVerificationResult, null, cleartext = true)
+        }
 
         val unsealed = try {
             unseal(content!!)
@@ -96,6 +128,49 @@ internal class EattestV3SendReplyReader(
     }
 
     companion object {
+        const val PROTOCOL_NAMESPACE = "http://www.ehealth.fgov.be/messageservices/protocol/v1"
+        const val SEND_TRANSACTION_RESPONSE = "SendTransactionResponse"
+
+        /**
+         * True when [detail] holds the KMEHR response in clear: no `contentEncryption` attribute **and** a content
+         * whose root element is `{protocol/v1}SendTransactionResponse`. Either alone is not enough — an attribute
+         * left out of a sealed detail must not send CMS bytes to JAXB, and a cleartext response announced as
+         * encrypted is not ours to second-guess.
+         */
+        fun isCleartext(detail: BlobType?): Boolean =
+            detail != null && detail.contentEncryption.isNullOrBlank() && rootIsSendTransactionResponse(detail.value)
+
+        /**
+         * The name of the first element of [content], read by a StAX parser that resolves no DTD and no external
+         * entity (these are the insurer's bytes). Anything that is not well-formed up to that element — a CMS
+         * structure, nothing at all — is not a `SendTransactionResponse`.
+         */
+        fun rootIsSendTransactionResponse(content: ByteArray?): Boolean {
+            if (content == null || content.isEmpty()) return false
+            val factory = XMLInputFactory.newInstance().apply {
+                setProperty(XMLInputFactory.SUPPORT_DTD, false)
+                setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+                setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, true)
+            }
+            return try {
+                val reader = factory.createXMLStreamReader(ByteArrayInputStream(content))
+                try {
+                    while (reader.hasNext()) {
+                        if (reader.next() == XMLStreamConstants.START_ELEMENT) {
+                            return reader.localName == SEND_TRANSACTION_RESPONSE && reader.namespaceURI == PROTOCOL_NAMESPACE
+                        }
+                    }
+                    false
+                } finally {
+                    reader.close()
+                }
+            } catch (e: XMLStreamException) {
+                false
+            } catch (e: RuntimeException) {
+                false
+            }
+        }
+
         fun sendTransactionResponseOf(content: ByteArray): SendTransactionResponse =
             MarshallerHelper(SendTransactionResponse::class.java, SendTransactionResponse::class.java).toObject(content)
 

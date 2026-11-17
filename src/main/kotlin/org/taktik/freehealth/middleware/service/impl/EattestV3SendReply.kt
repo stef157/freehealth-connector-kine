@@ -69,9 +69,10 @@ internal class EattestV3SendReply(
  *
  * The CIN workbook (`CIN Messages definition eattest v3.xlsx`, sheet GenSync, row `E-ATTEST`, as transcribed by
  * kine-data's EAT-CLAIR report of 17/11/2026) wants the send reply sealed: `EncryptedKnownContent` around the KMEHR,
- * `@ContentEncryption = encryptedForKnownRecipient`. HR-Rail (OA 900, acceptance, 14/11/2026) answered a refusal —
- * CE 267 on `decisionreference` — with the `SendTransactionResponse` straight in the detail, no `ContentEncryption`,
- * no XAdES inside. Handed to the unsealer, that refusal was lost.
+ * `@ContentEncryption = encryptedForKnownRecipient`. HR-Rail (OA 900, acceptance, 14/11/2026) showed a refusal —
+ * CE 267 on `decisionreference` — with the `SendTransactionResponse` in the detail, no `ContentEncryption`, no XAdES.
+ * That piece is a CIN GenSync view (KMEHR as XML children), not bytes this connector received
+ * ([EattestV3HrRailPieceShapeOfflineTest]); a cleartext detail encoded in base64, the form read here, is not observed.
  *
  * Such a detail is recognised **on its bytes** before anything is unsealed ([isCleartext]): no `contentEncryption`
  * attribute, and a content whose root element is the protocol `SendTransactionResponse`. It is then read as is, and

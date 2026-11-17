@@ -433,9 +433,12 @@ and cancel). `UnreadableReplyException` carries the conversation like the empty 
 and **never quotes its cause** — a truncated XML may say `Premature end of file`, which kine-data reads as an empty
 reply. kine-data's `FhcFault` classes the code as an unknown outcome, never as a proof of no send.
 
-**A send reply whose detail is in clear is read as is** (same lot). HR-Rail (OA 900, acceptance, 14/11/2026) answered a
-CE 267 with the `SendTransactionResponse` straight in the `Detail`, no `ContentEncryption`, no XAdES inside — where the
-CIN workbook wants it sealed. `EattestV3SendReplyReader.isCleartext` decides on the bytes, before any unseal: no
+**A send reply whose detail is in clear is read as is** (same lot). HR-Rail (OA 900, acceptance, 14/11/2026) showed a
+CE 267 with the `SendTransactionResponse` in the `Detail`, no `ContentEncryption`, no XAdES — where the CIN workbook
+wants it sealed. ⚠️ That piece is a CIN GenSync envelope (`urn:be:cin:nip:sync:generic`, KMEHR as XML children of
+`Detail`), not what this connector receives: `EattestV3HrRailPieceShapeOfflineTest` reads it as no `return`, or as an
+empty `Detail`. This path covers a cleartext detail **encoded in base64**, never observed; it does not explain the
+loss of that 267, which stays open until a 502 conversation is read. `EattestV3SendReplyReader.isCleartext` decides on the bytes, before any unseal: no
 `contentEncryption` attribute **and** a root element `{…/messageservices/protocol/v1}SendTransactionResponse`
 (hardened StAX). The signature is then the envelope's `Xades-T`, verified as `cancelAttest` does
 (`SIGNATURE_NOT_PRESENT` when absent). Never "try unseal, catch, read as XML". Measured offline only

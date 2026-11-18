@@ -151,13 +151,16 @@ class EagreementServiceImpl(private val stsService: STSService, private val keyD
 
         /**
          * Routing reference date, per the CIN "Routing rules (kinés) V1.0" (12/07/2023, map "Routing mutations
-         * accords"): claim-ask and claim-extend use MIN(requested start date; today) — a request for a period
-         * that began before a change of insurer must reach the former insurer. Every other operation uses today
-         * (consult, complete; our cancel only targets an agreement that has not started yet, so MIN is today).
+         * accords"): claim-ask, claim-extend and claim-cancel use MIN(requested start date; today) — a request
+         * for a period that began before a change of insurer must reach the former insurer. A cancel may target an
+         * agreement that has already started (CIN business rules, UNAUTHORIZED_CLAIM_PREAUTHREF_NOT_CANCELLABLE: a
+         * request filed the day before at the earliest is cancellable whatever its start date), so the start date of
+         * the cancelled agreement matters there too. Without it, today. Every other operation uses today (consult,
+         * complete; argue by-passes the filter through the insurer).
          */
         @JvmStatic
         fun routingReferenceDate(messageEventCode: String, agreementStartDate: DateTime?, now: DateTime): DateTime =
-            if ((messageEventCode == "claim-ask" || messageEventCode == "claim-extend") &&
+            if (messageEventCode in setOf("claim-ask", "claim-extend", "claim-cancel") &&
                 agreementStartDate != null && agreementStartDate.isBefore(now)
             ) agreementStartDate else now
 

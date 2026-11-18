@@ -266,6 +266,8 @@ class EagreementController(val eagreementService: EagreementService, val mapper:
      * @param patientIoMembership optional patient's membership number with the insurance organization
      * @param orgNihii optional NIHII number of the healthcare organization
      * @param organizationType optional type of the healthcare organization
+     * @param agreementStartDate optional start date of the agreement being cancelled, yyyyMMdd integer format; only
+     *        used for routing (MIN(start date; today), CIN routing rules), absent means today
      * @param agreementType optional type of the agreement being cancelled
      * @return the electronic agreement cancellation response from the insurance organization, or null if no response
      */
@@ -294,6 +296,7 @@ class EagreementController(val eagreementService: EagreementService, val mapper:
         @RequestParam(required = false) patientIoMembership: String?,
         @RequestParam(required = false) orgNihii: String?,
         @RequestParam(required = false) organizationType: String?,
+        @RequestParam(required = false) agreementStartDate: Int?,
         @RequestParam(required = false) agreementType: String?
     ): EAgreementResponse? {
         val formatter = org.joda.time.format.DateTimeFormat.forPattern("yyyyMMdd")
@@ -325,7 +328,7 @@ class EagreementController(val eagreementService: EagreementService, val mapper:
             organizationType = organizationType,
             prescription1 = null,
             prescription2 = null,
-            agreementStartDate = null,
+            agreementStartDate = if (agreementStartDate != null) formatter.parseDateTime(agreementStartDate.toString()) else null,
             agreementEndDate = null,
             agreementType = agreementType,
             numberOfSessionForPrescription1 = null,

@@ -16,8 +16,8 @@ class EagreementRoutingOfflineTest {
     private val future = DateTime(2026, 11, 1, 0, 0)
 
     @Test
-    fun askAndExtendUseTheEarlierOfTheRequestedStartAndToday() {
-        for (event in listOf("claim-ask", "claim-extend")) {
+    fun askExtendAndCancelUseTheEarlierOfTheRequestedStartAndToday() {
+        for (event in listOf("claim-ask", "claim-extend", "claim-cancel")) {
             assertThat(EagreementServiceImpl.routingReferenceDate(event, past, today)).isEqualTo(past)
             assertThat(EagreementServiceImpl.routingReferenceDate(event, future, today)).isEqualTo(today)
             assertThat(EagreementServiceImpl.routingReferenceDate(event, null, today)).isEqualTo(today)
@@ -26,7 +26,7 @@ class EagreementRoutingOfflineTest {
 
     @Test
     fun everyOtherOperationUsesToday() {
-        for (event in listOf("claim-argue", "claim-cancel", "claim-completeAgreement", "search-type")) {
+        for (event in listOf("claim-argue", "claim-completeAgreement", "search-type")) {
             assertThat(EagreementServiceImpl.routingReferenceDate(event, past, today)).isEqualTo(today)
         }
     }

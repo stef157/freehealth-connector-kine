@@ -112,4 +112,10 @@ interface EfactService {
 
     fun makeFlatFile(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean): String
     fun makeFlatFileCoreWithMetadata(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean): FlatFileWithMetadata
+
+    /**
+     * The records 10 to 90 exactly as they were written on [creationDate], with the test marker that [isTest] says:
+     * the file a batch was deposited with, rebuilt on another day. Nothing is sent.
+     */
+    fun replayFlatFileCore(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean, creationDate: java.time.LocalDate): FlatFileWithMetadata
 }

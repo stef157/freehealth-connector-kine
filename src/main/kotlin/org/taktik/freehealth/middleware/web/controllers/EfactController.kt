@@ -88,6 +88,23 @@ class EfactController(val efactService: EfactService, val mapper: MapperFacade) 
                                  )
 
     @Operation(
+        summary = "Rebuild the flat file core a batch was deposited with",
+        description = "Records 10 to 90 as the writer wrote them on creationDate (yyyyMMdd), with the test marker that isTest says. Both are required: the file is reproducible only when nothing defaults to the day of the call. Nothing is sent."
+    )
+    @PostMapping("/flatcore/replay", produces = [MediaType.APPLICATION_JSON_UTF8_VALUE])
+    fun replayFlatFileCore(
+        @RequestBody batch: InvoicesBatch,
+        @RequestParam(required = true) isTest: Boolean,
+        @RequestParam(required = true) creationDate: String
+                          ) =
+        efactService.replayFlatFileCore(
+            batch = batch,
+            isTest = isTest,
+            isMediprima = false,
+            creationDate = java.time.LocalDate.parse(creationDate, java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+                                       )
+
+    @Operation(
         summary = "Generate a test flat file from an invoice batch",
         description = "Converts an invoice batch into the flat file format in test mode, without sending it. The test flag is set so the generated file can be used for validation purposes."
     )

@@ -42,13 +42,19 @@ import java.io.Writer
 import java.math.BigInteger
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
+import java.time.Clock
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Arrays
 import java.util.Calendar
 import java.util.GregorianCalendar
 
-class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
+/**
+ * [clock] gives the creation date written in every record (`yyyyMMdd`; no record carries a time). The system clock by
+ * default, as before. A fixed clock makes the file reproducible: `POST /efact/flatcore/replay` rebuilds, on another
+ * day, the exact file a batch was deposited with (Kiné-Desk, RET-OLI23-D, 19/11/2026).
+ */
+class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer, private val clock: Clock = Clock.systemDefaultZone()) {
     private val dtf = DateTimeFormatter.ofPattern("yyyyMMdd")
 
     companion object {
@@ -128,7 +134,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
                        isTest: Boolean) {
         val ws200 = WriterSession(writer, Segment200Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
 
         assert(formattedCreationDate.length == 8)
@@ -185,7 +191,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
 
         val numRef = if (numericalRef!!.toString().length > 12) numericalRef.toString().takeLast(12) else numericalRef.toString()
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
         assert(formattedCreationDate.length == 8)
 
@@ -232,7 +238,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
     fun write960000(oa: String, recordsCount: Long, codesNomenclature: List<Long>, amount: Long) {
         val ws = WriterSession(writer, Segment500Record96Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
         assert(formattedCreationDate.length == 8)
 
@@ -284,7 +290,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
 
         val ws = WriterSession(writer, Record10Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
         assert(formattedCreationDate.length == 8)
 
@@ -332,7 +338,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
 
         val ws = WriterSession(writer, Record20Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
 
         assert(formattedCreationDate.length == 8)
@@ -489,7 +495,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
                            magneticInvoice: Boolean? = false): Int {
         val ws = WriterSession(writer, Record50Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
 
         val isDentist = sender.nihii.toString().take(2).toInt() in 30..39
@@ -599,7 +605,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
                                       isMediprima: Boolean? = false): Int {
         val ws = WriterSession(writer, Record51Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
 
         val isDentist = sender.nihii.toString().take(2).toInt() in 30..39
@@ -792,7 +798,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
                     ): Int {
         val ws = WriterSession(writer, Record80Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
         assert(formattedCreationDate.length == 8)
 
@@ -865,7 +871,7 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer) {
                         amount: Long?): Int {
         val ws = WriterSession(writer, Record90Description)
 
-        val creationDate = LocalDateTime.now()
+        val creationDate = LocalDateTime.now(clock)
         val formattedCreationDate = creationDate.format(dtf)
 
         assert(formattedCreationDate.length == 8)

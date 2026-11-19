@@ -102,7 +102,15 @@ class EfactServiceImpl(private val stsService: STSService, private val mapper: M
     }
 
 
-    override fun makeFlatFileCoreWithMetadata(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean): FlatFileWithMetadata {
+    override fun makeFlatFileCoreWithMetadata(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean): FlatFileWithMetadata =
+        flatFileCoreWithMetadata(batch, isTest, isMediprima, java.time.Clock.systemDefaultZone())
+
+    override fun replayFlatFileCore(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean, creationDate: java.time.LocalDate): FlatFileWithMetadata {
+        val zone = java.time.ZoneId.systemDefault()
+        return flatFileCoreWithMetadata(batch, isTest, isMediprima, java.time.Clock.fixed(creationDate.atStartOfDay(zone).toInstant(), zone))
+    }
+
+    private fun flatFileCoreWithMetadata(batch: InvoicesBatch, isTest: Boolean, isMediprima: Boolean, clock: java.time.Clock): FlatFileWithMetadata {
         require(batch.numericalRef?.let { it <= 99999999999999L } ?: false) { batch.numericalRef?.let { "numericalRef is too long (14 positions max)" } ?: "numericalRef is missing" }
         requireNotNull(batch.sender) { "Sender cannot be null" }
         requireNotNull(batch.batchRef) { "BatchRef cannot be null" }
@@ -117,7 +125,7 @@ class EfactServiceImpl(private val stsService: STSService, private val mapper: M
         }
 
         val stringWriter = StringWriter()
-        val iv = BelgianInsuranceInvoicingFormatWriter(stringWriter)
+        val iv = BelgianInsuranceInvoicingFormatWriter(stringWriter, clock)
 
         val metadata = try {
             this.makeFlatFileCore(iv, batch, isMediprima, isTest)

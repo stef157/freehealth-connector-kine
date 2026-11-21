@@ -37,7 +37,10 @@ import java.io.StringWriter
  * layout is what long made it read as something else.
  *
  * The 32 alphanumerical positions carry the `paymentApproval` an insurer returns on the MemberData
- * insurability period — a hexadecimal digest, e.g. `41D862C7BDCB08F4CB9C30D96ED1C446`.
+ * insurability period — usually a hexadecimal digest, e.g. `41D862C7BDCB08F4CB9C30D96ED1C446`, but not always: an
+ * engagement returned by HR Rail carries a `+` (#117). The bound is the file's encoding, *"ASCII limites aux
+ * caracteres reels ($20 a $7E)"* (p. 13), and p. 71: *"Dans les zones alphanumeriques tous les caracteres sont en
+ * principe autorises"*.
  *
  * Two rules from the same page frame the rest: *"Si l'attestation de remplacement n'a ete presentee et le reseau
  * n'a pas ete consulte, le contenu de cette zone est egal a zero"* — hence 48 zeroes when nothing was engaged, in a
@@ -159,7 +162,12 @@ class Record20PaymentApprovalTest {
      */
     @Test
     fun aMalformedEngagementIsRefusedRatherThanSilentlyPadded() {
-        listOf("41D862C7", paymentApproval + "0", "41D862C7BDCB08F4CB9C30D96ED1C44 ", "41D862C7-DCB08F4CB9C30D96ED1C446")
+        listOf(
+            "41D862C7", paymentApproval + "0", "41D862C7BDCB08F4CB9C30D96ED1C44 ",
+            // one character outside $20-$7E each: it would cost the record a byte, or split it
+            "41D862C7BDCB08F4CB9C30D96ED1C44é", "41D862C7BDCB08F4\nB9C30D96ED1C446",
+            "41D862C7BDCB08F4\tB9C30D96ED1C446", "41D862C7BDCB08F4’B9C30D96ED1C446"
+        )
             .forEach { malformed ->
                 assertThatThrownBy { writeRecord20(malformed) }
                     .describedAs("value %s", malformed)
@@ -167,6 +175,47 @@ class Record20PaymentApprovalTest {
                     .hasMessageContaining("ET 20 Z 42-45")
                     .matches({ it.message?.contains(malformed.trim()) == false }, "must not echo the value")
             }
+    }
+
+    /**
+     * #117: an engagement is not always letters and digits. HR Rail's carries a `+`, and the letters-and-digits check
+     * this replaces refused the whole batch with a 400. Any printable ASCII character is written as given, and nothing
+     * else in the record moves.
+     *
+     * The values below are synthetic: they carry the signs a base64 alphabet adds to letters and digits, and two more.
+     */
+    @Test
+    fun anEngagementWithSignsIsWrittenAsGiven() {
+        val reference = writeRecord20(paymentApproval)
+        listOf("41D862C7BDCB08F4CB9C30D96ED1C4+/", "41D862C7+DCB08F4/B9C30D96ED1C4==", "41D862C7-DCB08F4 B9C30D96ED1C446")
+            .forEach { approval ->
+                val record = writeRecord20(approval)
+                assertThat(zone4245(record)).describedAs("value %s", approval).isEqualTo(approval + "0000000000002000")
+                assertThat(record.take(212)).describedAs("before the zone, %s", approval).isEqualTo(reference.take(212))
+                assertThat(record.substring(260, 348)).describedAs("after the zone, %s", approval)
+                    .isEqualTo(reference.substring(260, 348))
+            }
+    }
+
+    /**
+     * The check digits follow p. 239 on a sign as well: "tous les autres signes = 37". Recomputed here from the page
+     * rather than through `WriterSession`, so that the two readings can disagree.
+     */
+    @Test
+    fun theCheckDigitsCountASignAs37() {
+        fun value(c: Char): Long = when (c) {
+            in '0'..'9' -> (c - '0').toLong()
+            ' ' -> 10
+            in 'A'..'Z' -> (c - 'A' + 11).toLong()
+            in 'a'..'z' -> (c - 'a' + 11).toLong()
+            else -> 37
+        }
+        listOf(paymentApproval, "41D862C7BDCB08F4CB9C30D96ED1C4+/", "41D862C7+DCB08F4/B9C30D96ED1C4==").forEach { approval ->
+            val record = writeRecord20(approval)
+            val sum = record.take(348).sumOf { value(it) } % 97
+            assertThat(record.substring(348, 350)).describedAs("value %s", approval)
+                .isEqualTo("%02d".format(if (sum == 0L) 97L else sum))
+        }
     }
 
     private object ZoneDescriptionType {

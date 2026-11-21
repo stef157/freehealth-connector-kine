@@ -69,6 +69,9 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer, private 
 
         /** ET 20 Z 44: 1 N, `2` = the data comes from a consultation of the network (instructions, p. 275). */
         private const val ORIGIN_NETWORK_CONSULTATION = "2"
+
+        /** The file's encoding, "ASCII limites aux caracteres reels ($20 a $7E)" (instructions, p. 13). */
+        private val PRINTABLE_ASCII = 0x20..0x7E
     }
 
     private fun getInsurabilityParameters(patient: Patient, parameter: InsuranceParameter): String? {
@@ -409,6 +412,13 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer, private 
      * When nothing is supplied the zone is left alone: its own default value is forty-eight zeroes, which is what
      * p. 275 prescribes when the network was not consulted. Nothing is inferred from an absent value - in
      * particular the origin digit is not written as `0`, because that would claim an answer nobody gave.
+     *
+     * "Alphanumerical" is the format's word, not "letters and digits" (#117): p. 71 says "Dans les zones
+     * alphanumeriques tous les caracteres sont en principe autorises", and p. 13 bounds the whole file: "L'encodage
+     * est ASCII limites aux caracteres reels ($20 a $7E)". A real engagement returned by HR Rail carries a `+`, and
+     * a letters-and-digits check refused the whole batch with a 400. The bound that remains is the file's own: one
+     * byte per character, so that the 350 positions of the record stay where they are. The check digits already count
+     * every other sign as 37 (p. 239, `WriterSession.checksum`).
      */
     private fun writeNetworkReference(ws: WriterSession, paymentApproval: String?) {
         val approval = paymentApproval?.trim()?.takeIf { it.isNotEmpty() } ?: return
@@ -416,11 +426,11 @@ class BelgianInsuranceInvoicingFormatWriter(private val writer: Writer, private 
         // de la consultation du reseau incorrect". The value itself never reaches the message.
         require(approval.length == Record20Description.PAYMENT_APPROVAL_LENGTH) {
             "paymentApproval (ET 20 Z 42-45) expected exactly ${Record20Description.PAYMENT_APPROVAL_LENGTH} " +
-                "alphanumerical characters, got ${approval.length} characters"
+                "printable ASCII characters, got ${approval.length} characters"
         }
-        require(approval.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }) {
+        require(approval.all { it.code in PRINTABLE_ASCII }) {
             "paymentApproval (ET 20 Z 42-45) expected exactly ${Record20Description.PAYMENT_APPROVAL_LENGTH} " +
-                "alphanumerical characters, got a non alphanumerical character"
+                "printable ASCII characters, got a character outside \$20-\$7E"
         }
         ws.write("42", approval + CARD_NUMBER_UNKNOWN + CARD_VERSION_UNKNOWN + ORIGIN_NETWORK_CONSULTATION + "000")
     }

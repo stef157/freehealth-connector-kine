@@ -48,7 +48,9 @@ class Invoice {
      * p. 275, named by annexe 26.2 p. 202 as "N° engagement de paiement (MDA)").
      *
      * This is the `paymentApproval` an insurer returns on the MemberData insurability period assertion: exactly 32
-     * alphanumerical positions, a hexadecimal digest. The remaining sixteen positions of the zone are structural
+     * alphanumerical positions - often a hexadecimal digest, but not always: HR Rail's carries a `+` (#117), and the
+     * format admits any printable ASCII character (instructions, p. 71 and p. 13). The remaining sixteen positions of
+     * the zone are structural
      * and the writer composes them, so this field carries the 32 and nothing else.
      *
      * It belongs to the invoice, not to its items: the zone is on the type 20 record, and every line of one

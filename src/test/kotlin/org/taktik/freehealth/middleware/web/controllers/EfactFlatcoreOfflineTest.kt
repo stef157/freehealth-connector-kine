@@ -180,6 +180,25 @@ class EfactFlatcoreOfflineTest {
         assertThat(response.body).contains("ET 20 Z 42-45")
     }
 
+    /**
+     * #117: the 400 that kept HR Rail's September batch at home. Its engagement carries a `+`; the zone is
+     * alphanumerical, which the instructions read as any printable ASCII character (p. 71, p. 13). Synthetic value.
+     */
+    @Test
+    fun aPaymentApprovalWithASignReachesRecord20Zone4245() {
+        val approval = "41D862C7+DCB08F4/B9C30D96ED1C4=="
+        val records = flatcore(batch("", """, "paymentApproval": "$approval""""))
+        assertThat(record20Zone4245(records)).isEqualTo(approval + "0000000000002000")
+    }
+
+    /** What stays refused is what would cost the record a byte: outside $20-$7E. */
+    @Test
+    fun aPaymentApprovalOutsidePrintableAsciiIsRefused() {
+        val response = post(batch("", """, "paymentApproval": "41D862C7BDCB08F4CB9C30D96ED1C44é""""))
+        assertThat(response.statusCode.value()).isEqualTo(400)
+        assertThat(response.body).contains("ET 20 Z 42-45")
+    }
+
     /** The reason feeds ET 20 Z 17; read with `!!`, a missing one was a bare 500 naming nothing. */
     @Test
     fun anInvoiceWithoutReasonIsANamed400() {

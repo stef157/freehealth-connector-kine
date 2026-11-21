@@ -73,7 +73,8 @@ object Record20Description : RecordOrSegmentDescription() {
         // ET 20 Z 42-43-44-45, positions 213-260. The instructions de facturation electronique (edition 2021,
         // p. 275) declare it 48 A = 32 A + 10 N + 2 N + 1 N + 3 N, and annexe 26.2 (p. 202) names the content:
         // "Donnees de reference reseau | N° engagement de paiement (MDA)". The 32 alphanumerical positions hold
-        // the paymentApproval an insurer returns on the MemberData insurability period, a hexadecimal digest, so
+        // the paymentApproval an insurer returns on the MemberData insurability period, often a hexadecimal digest and
+        // not always (#117: any printable ASCII character, instructions p. 71 and p. 13), so
         // the zone cannot be numerical: Zone routes N through Long.valueOf, which refuses anything but digits and
         // overflows past 19 of them. It was forced to N only to obtain zero filling, which p. 275 does require
         // ("le contenu de cette zone est egal a zero" when nothing was engaged) - hence the explicit all-zero

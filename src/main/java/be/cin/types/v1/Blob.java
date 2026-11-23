@@ -67,6 +67,11 @@ public class Blob implements Serializable {
            name = "anyURI"
    )
    protected String issuer;
+   /** commonTypes-v1.5: optional, carried by the insurers' eAgreement responses (23/11/2026). */
+   @XmlAttribute(
+           name = "MessageVersion"
+   )
+   protected String messageVersion;
 
    public DataHandler getValue() {
       return this.value;
@@ -142,5 +147,13 @@ public class Blob implements Serializable {
 
    public void setIssuer(String value) {
       this.issuer = value;
+   }
+
+   public String getMessageVersion() {
+      return this.messageVersion;
+   }
+
+   public void setMessageVersion(String value) {
+      this.messageVersion = value;
    }
 }

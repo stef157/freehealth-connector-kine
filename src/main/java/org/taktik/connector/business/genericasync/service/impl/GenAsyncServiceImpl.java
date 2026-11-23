@@ -90,13 +90,32 @@ public class GenAsyncServiceImpl implements GenAsyncService {
    protected static GenericRequest build(SAMLToken token, String serviceName) throws TechnicalConnectorException {
       GenericRequest request = new GenericRequest();
       request.setEndpoint(getProperty("endpoint.genericasync.", serviceName, true));
-      HandlerChain chain = HandlerChainUtil.buildChainWithValidator("validation.incoming.message.genasync." + serviceName + ".v1", "/mycarenet-genasync/XSD/GenericAsync-V4.xsd");
+      HandlerChain chain = HandlerChainUtil.buildChainWithValidator("validation.incoming.message.genasync." + serviceName + ".v1", schemaFor(serviceName));
       chain.register(HandlerPosition.SECURITY, new SAMLHolderOfKeyHandler(token, getDuration("security.outgoing.message.genasync.timestamp.", serviceName, 30L)));
       chain.register(HandlerPosition.SECURITY, new IncomingSecurityHandler(getDuration("security.incoming.message.genasync.timestamp.created.ttl.", serviceName, 30L), getDuration("security.incoming.message.genasync.timestamp.expires.ttl.", serviceName, 30L)));
       chain.register(HandlerPosition.SECURITY, new SOAPHeaderLoggerHandler());
       request.addHandlerChain(chain);
       request.addDefaulHandlerChain();
       return request;
+   }
+
+   /** genericAsync 1.4 schema, for every channel that has not been measured on 1.5. */
+   static final String GENERIC_ASYNC_V1_4 = "/mycarenet-genasync/XSD/GenericAsync-V4.xsd";
+   /** genericAsync 1.5 schema: commonTypes-v1.5, which adds the optional Blob/@MessageVersion. */
+   static final String GENERIC_ASYNC_V1_5 = "/mycarenet-genasync/XSD/GenericAsync-v1.5.xsd";
+
+   /**
+    * The schema the messages of this channel are validated against, in BOTH directions: the key read by
+    * {@link HandlerChainUtil#buildChainWithValidator} is "validation.incoming.message.genasync.*", while the
+    * shipped properties set "...genericasync.*", so the default "true" (validate in and out) applies.
+    *
+    * eAgreement is on 1.5: the insurers answer with a Detail that carries MessageVersion (23/11/2026, OA 100,
+    * a granted agreement), which the 1.4 schema refuses with cvc-complex-type.3.2.2, failing the whole get.
+    * 1.5 only widens 1.4 (an optional attribute, an extra ContentEncryption value, ContentEncoding as a union
+    * with string), so the requests we send stay valid. The other channels keep 1.4 until measured.
+    */
+   static String schemaFor(String serviceName) {
+      return "eagreement".equals(serviceName) ? GENERIC_ASYNC_V1_5 : GENERIC_ASYNC_V1_4;
    }
 
    private static String getProperty(String startKey, String serviceName, boolean required, String... defaultValue) throws TechnicalConnectorException {

@@ -583,7 +583,7 @@ class EagreementServiceUtilsImpl(): EagreementServiceUtils {
         subTypeCode: String?,
         attachments: List<EagreementController.Attachment>?,
         prescriptionDate: DateTime?
-    ): ObjectNode? {
+    ): ObjectNode {
         val uuidGenerator = IdGeneratorFactory.getIdGenerator("uuid")
         val practitionerRole1UUID = uuidGenerator.generateId()
         var entries = mutableListOf<BundleEntry>()

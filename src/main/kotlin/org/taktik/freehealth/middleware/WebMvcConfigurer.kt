@@ -69,9 +69,12 @@ class WebMvcConfigurer(val webProperties: WebProperties, val objectMapper: Objec
         converters.removeIf {
             it.supportedMediaTypes.any { mt -> mt.subtype.contains("smile") || mt.subtype.contains("cbor") }
         }
-        // Replace default JSON converter with one backed by our configured ObjectMapper
+        // Replace the default JSON converter with one backed by our configured ObjectMapper, at
+        // the same position so that it keeps its precedence over the remaining converters.
+        val jsonConverter = MappingJackson2HttpMessageConverter(objectMapper)
+        val jsonIndex = converters.indexOfFirst { it is MappingJackson2HttpMessageConverter }
         converters.removeIf { it is MappingJackson2HttpMessageConverter }
-        converters.add(MappingJackson2HttpMessageConverter(objectMapper))
+        if (jsonIndex >= 0) converters.add(jsonIndex, jsonConverter) else converters.add(jsonConverter)
     }
 
     override fun addInterceptors(registry: InterceptorRegistry) {

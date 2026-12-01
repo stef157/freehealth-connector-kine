@@ -57,7 +57,7 @@ class EagreementAskWithoutPrescriptionOfflineTest {
         subTypeCode = null,
         attachments = null,
         prescriptionDate = prescriptionDate
-    )!!
+    )
 
     private fun resources(bundle: ObjectNode) =
         bundle.get("Bundle").get("entry").map { it.get("resource").fieldNames().next() to it.get("resource").elements().next() }

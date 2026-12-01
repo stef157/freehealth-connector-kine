@@ -99,9 +99,9 @@ still points at `/api/index.html`; it is left as upstream writes it, to keep mer
 ### What the Spring Boot 3.5 / Java 21 migration cost (upstream branch `spring-boot-3.5.5-virtual-threads`)
 
 **On 02/10/2026 upstream renamed that branch `main` and made it its default branch.** Sync from
-**`upstream/main`** (merged up to `89786e34c`, 23/10/2026) — **and still watch `upstream/master`**: it was
+**`upstream/main`** (merged up to `d6464abd8`, 24/11/2026) — **and still watch `upstream/master`**: it was
 thought dead since 24/09, yet PR #120 landed there on 05/10/2026 and not on `main`, and PR #123 again on
-13/10 before upstream carried it over (#124; `master` merged up to `ff73dcf30`, itself a cherry-pick of `21cab8c94` already on `main`). A commit from that branch is `javax`, so a clean merge of it is not a compiling one.
+13/10 before upstream carried it over (#124; `master` merged up to `afda17fa2`, 19/11/2026, whose tail is cherry-picks of `main` commits). A commit from that branch is `javax`, so a clean merge of it is not a compiling one.
 
 The migration merged upstream's branch, which had forked **before** the current master and was five months stale: it
 was missing PR #104 (eAttest kiné), the record 52 EID / zone 17 work and MS-15407. Merging it *into* our master
@@ -182,7 +182,7 @@ The genuinely offline tests — measured, not assumed:
 | `EfactFlatcoreOfflineTest` | 15 | nothing; renders the 920000 flat file |
 | `Record52AgreementNumberTest` | 20 | nothing; pure ET 52 zone rules |
 | `ValidatorTest` | 3 | nothing |
-| `EagreementServiceUtilsTest` | 19, **3 red** | `test.properties` to exist |
+| `EagreementServiceUtilsTest` | 19 | nothing (measured without `test.properties`, 01/12/2026) |
 
 Beyond those, every `*OfflineTest`, every `Record*Test`, `Segment300SenderRequiredTest`, `ErrorLocationPathTest`,
 `ErrorCatalogueReachabilityTest` and `ObservedErrorLocationsTest` run with no network and no certificate:
@@ -196,10 +196,10 @@ Those two Addressbook/Efact suites are the quickest way to check the app still b
   acceptance certificate and the network. Without `test.properties` they fail even earlier, on
   `FileNotFoundException: class path resource [test.properties]` while the Spring context loads — an error that names
   neither the certificate nor the test.
-- **`EagreementServiceUtilsTest` has 3 permanently red tests**: `getInsurance`, `getParameter`, `getServiceRequest`.
-  They contradict the code they test — `getInsurance` fills `preAuthRef` only `if (requestType != ASK)` while the test
-  passes `ASK` and asserts the value is there. Verified identical on Spring Boot 2 / JDK 8 and on Spring Boot 3.5 /
-  JDK 21, and unchanged since the branch point, so they are upstream's stale tests, not a regression. Expect 16/19.
+- **`EagreementServiceUtilsTest` had 3 permanently red tests**: `getInsurance`, `getParameter`, `getServiceRequest`.
+  They contradicted the code they test — `getInsurance` fills `preAuthRef` only `if (requestType != ASK)` while the
+  test passed `ASK` and asserted the value was there. Upstream's stale tests, not a regression; fixed by upstream's
+  `97567bc36`. Expect 19/19 (measured 01/12/2026).
 
 ## Architecture
 
@@ -1031,7 +1031,9 @@ eFact is the exception: it carries no `hcpQuality`, the profession is encoded in
   both), on success and on a fault (`withTransactionRequest(…, businessRequest = …)`), and is absent elsewhere. It
   carries patient data, no licence. The INFO log now says `detailId`, size and `sha256=<8 hex>` of those bytes, the
   Bundle itself only at DEBUG. medispring's MS-15812 (`c66a6b755`) wanted the same piece but wrote it **into
-  `soapRequest`**, which would have broken the envelope's meaning — hence not merged as is.
+  `soapRequest`**, which would have broken the envelope's meaning — hence not merged as is. Its consult half also swaps the fields (`transactionRequest` = the
+  response, `transactionResponse` = the clear Bundle, `soapRequest` = the response XML), so it was neutralised again
+  in the 12/2026 sync.
   `AbstractWsSenderSoapRequestOfflineTest` checks the bytes the server received.
   `ConnectionTimeOutHandlerOfflineTest` checks the four shipped files, so an endpoint URL changed without its key
   turns it red.

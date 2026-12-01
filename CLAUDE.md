@@ -1031,9 +1031,9 @@ eFact is the exception: it carries no `hcpQuality`, the profession is encoded in
   both), on success and on a fault (`withTransactionRequest(…, businessRequest = …)`), and is absent elsewhere. It
   carries patient data, no licence. The INFO log now says `detailId`, size and `sha256=<8 hex>` of those bytes, the
   Bundle itself only at DEBUG. medispring's MS-15812 (`c66a6b755`) wanted the same piece but wrote it **into
-  `soapRequest`**, which would have broken the envelope's meaning — hence not merged as is. Its consult half also swaps the fields (`transactionRequest` = the
-  response, `transactionResponse` = the clear Bundle, `soapRequest` = the response XML), so it was neutralised again
-  in the 12/2026 sync.
+  `soapRequest`**, which would have broken the envelope's meaning — hence not merged as is. Its consult half sets `transactionResponse` to the
+  clear Bundle and `soapRequest` to the response XML (upstream's consult already put the response in
+  `transactionRequest`), so it was neutralised again in the 12/2026 sync.
   `AbstractWsSenderSoapRequestOfflineTest` checks the bytes the server received.
   `ConnectionTimeOutHandlerOfflineTest` checks the four shipped files, so an endpoint URL changed without its key
   turns it red.

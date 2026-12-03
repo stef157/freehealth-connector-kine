@@ -204,9 +204,14 @@ Beyond those, every `*OfflineTest`, every `Record*Test`, `Segment300SenderRequir
 `ErrorCatalogueReachabilityTest` and `ObservedErrorLocationsTest` run with no network and no certificate:
 **33 suites, 206 tests, all green** on 03/11/2026 (one `./gradlew test --tests '*.<Name>' …` per suite, ~45 s).
 **Remeasured 02/12/2026 on `9b331c045`**: 49 suites (the offline ones added since, plus `AddressbookServiceImplTest`),
-**319 tests, 0 failure, 0 error, 2 skipped**, in one `cleanTest test --continue` run (18 s). Both skips are JUnit
-assumptions, not failures: `EagreementGetConformityOfflineTest` needs the official `GenericAsync.xsd` at its kine-data
-path, `EagreementV1BridgeOfflineTest` needs `EAGREEMENT_V1_XSD`.
+**319 tests, 0 failure, 0 error, 2 skipped**, in one `cleanTest test --continue` run (18 s). Both skips were JUnit
+assumptions on a missing official XSD, read from the kine-data repository: `EagreementGetConformityOfflineTest`
+needs `GenericAsync.xsd` v1.5 (`new-docs/Sharepoint/eAgreementV2/Level 2/NIPPIN HV - genericAsync V1.5/`, its old
+`docs/officiel/cin/eAgreementV2/` default no longer existed), `EagreementV1BridgeOfflineTest` needs
+`mycarenet-agreement-protocol-1_1.xsd` (`docs/ehealth/eAgreement/MyCareNet-eAgreement_v1_1/…`). Both now default to
+those paths (03/12/2026): on this workstation **0 skipped** (15/15 and 3/3); elsewhere they still skip. Override with
+`EAGREEMENT_V1_XSD` (env) and `-Dcin.genericasync.xsd` — the latter through `JAVA_TOOL_OPTIONS`, Gradle not
+forwarding its own `-D` to the test JVM.
 From zsh, build the `--tests` list as an array — a space-joined string reaches Gradle as one task name.
 
 Those two Addressbook/Efact suites are the quickest way to check the app still boots (~20 s together). Two traps:
@@ -799,7 +804,7 @@ operation**: the CIN has to enable ConsultAgreement for the licence.
 > - The bridge **refuses** any v4-only content rather than drop it: `MessageVersion`, Detail `Reference`/`Issuer`,
 >   `Actor`, CommonInput `Reference`/`Attribute`, Routing `Subject`.
 > - `EagreementV1BridgeOfflineTest` validates the v1 request against the official XSD when `EAGREEMENT_V1_XSD` names
->   `mycarenet-agreement-protocol-1_1.xsd`.
+>   `mycarenet-agreement-protocol-1_1.xsd`, or when kine-data's copy is in place (its default).
 >
 > **Read in a fork, not measured here (03/11/2026): a physiotherapy vendor runs v1 in production.** CGM-BE's fork
 > (`fork-cgm/main`, a physiotherapy software whose tickets say *in productie*) has **no** v2 port at all. It sends

@@ -46,9 +46,15 @@ import be.fgov.ehealth.mycarenet.commons.protocol.v3.ResponseReturnType as V3Res
  * The request the middleware builds with the v2 types must reach the wire as a v1 request: protocol `v1`, commons `v3`,
  * and no `MessageVersion`, which exists only in commons v4 (eAgreement v2). Set `EAGREEMENT_V1_XSD` to the package's
  * `ehealth-mycarenet-agreement/XSD/mycarenet-agreement-protocol-1_1.xsd` to also validate against the official schema;
- * the package is eHealth's and is not redistributed here.
+ * the package is eHealth's and is not redistributed here. Without the variable the copy in the Kiné-Desk repository is
+ * used when present; elsewhere the schema check is skipped (not passed).
  */
 class EagreementV1BridgeOfflineTest {
+    private val officialXsd: File? = (
+        System.getenv("EAGREEMENT_V1_XSD")
+            ?: "/Users/stephane/PhpstormProjects/kine-data/docs/ehealth/eAgreement/MyCareNet-eAgreement_v1_1/ehealth-mycarenet-agreement/XSD/mycarenet-agreement-protocol-1_1.xsd"
+        ).let(::File).takeIf { it.isFile }
+
     private val detailContent = "chiffré".toByteArray(Charsets.UTF_8)
 
     private fun v2Request(): AskAgreementRequest = AskAgreementRequest().apply {
@@ -172,7 +178,7 @@ class EagreementV1BridgeOfflineTest {
         }
         assertThat(AgreementV1Bridge.v4OnlyContent(request)).isEmpty()
         assertThat(wireXml(request)).doesNotContain("MessageVersion")
-        System.getenv("EAGREEMENT_V1_XSD")?.let(::File)?.takeIf { it.isFile }?.let { xsd ->
+        officialXsd?.let { xsd ->
             SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI).newSchema(xsd).newValidator()
                 .validate(StreamSource(StringReader(wireXml(request))))
         }
@@ -238,7 +244,7 @@ class EagreementV1BridgeOfflineTest {
         }
         val wire = AgreementV1Bridge.wireXml(v2)
         assertThat(wire).contains("ConsultAgreementRequest", AgreementV1Bridge.AGREEMENT_V1).doesNotContain("MessageVersion")
-        System.getenv("EAGREEMENT_V1_XSD")?.let(::File)?.takeIf { it.isFile }?.let { xsd ->
+        officialXsd?.let { xsd ->
             SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI).newSchema(xsd).newValidator()
                 .validate(StreamSource(StringReader(wire)))
         }
@@ -297,8 +303,8 @@ class EagreementV1BridgeOfflineTest {
 
     @Test
     fun theV1RequestOnTheWireIsValidAgainstTheOfficialSchema() {
-        val xsd = System.getenv("EAGREEMENT_V1_XSD")?.let(::File)
-        assumeTrue("EAGREEMENT_V1_XSD not set", xsd != null && xsd.isFile)
+        val xsd = officialXsd
+        assumeTrue("official v1 XSD not found (set EAGREEMENT_V1_XSD)", xsd != null)
         val schema = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI).newSchema(xsd)
         schema.newValidator().validate(StreamSource(StringReader(wireXml(v2Request()))))
     }

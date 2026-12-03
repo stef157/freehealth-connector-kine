@@ -41,7 +41,7 @@ import javax.xml.validation.SchemaFactory
 class EagreementGetConformityOfflineTest {
     private val xsd = File(
         System.getProperty("cin.genericasync.xsd")
-            ?: "/Users/stephane/PhpstormProjects/kine-data/docs/officiel/cin/eAgreementV2/Level 2/NIPPIN HV - genericAsync V1.5/GenericAsync.xsd"
+            ?: "/Users/stephane/PhpstormProjects/kine-data/new-docs/Sharepoint/eAgreementV2/Level 2/NIPPIN HV - genericAsync V1.5/GenericAsync.xsd"
     )
 
     private val source = File("src/main/kotlin/org/taktik/freehealth/middleware/service/impl/EagreementServiceImpl.kt")

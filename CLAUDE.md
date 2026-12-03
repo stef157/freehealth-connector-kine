@@ -47,10 +47,24 @@ files are left in place for its CI but are not what this deployment uses — the
 The image is now **arm64-native** (588 MB): no more `InvalidBaseImagePlatform`, no more amd64 emulation. It boots in
 **~7.5 s**, where the emulated Java 8 image took ~28 s.
 
-`./gradlew compileKotlin` under JDK 21 succeeds from a clean state in ~3 min (first run also downloads from
-`maven.taktik.be` and `repo.ehealth.fgov.be`) and emits a long tail of harmless Kotlin warnings — unnecessary `!!`,
-useless elvis operands, shadowed names, deprecations. They are pre-existing; don't treat them as something your change
-introduced.
+`./gradlew compileKotlin` under JDK 21 succeeds from a clean state in ~3 min (first run also downloads from the
+repositories below) and emits a long tail of harmless Kotlin warnings — unnecessary `!!`, useless elvis operands,
+shadowed names, deprecations. They are pre-existing; don't treat them as something your change introduced.
+
+**The build no longer reads `maven.taktik.be`** (upstream PR #139 on `main`, #138 on `master`, merged here
+02/12/2026): that repository answers **401** to anonymous reads since 12/2026, so a build that still pointed at it
+only worked from a warm Gradle cache. `settings.gradle.kts` now resolves Taktik's artifacts from GCP Artifact
+Registry — `europe-west1-maven.pkg.dev/taktik-icure/maven-icure` and `…/maven-icure-public` — plus
+`www.e-contract.be/maven2` (commons-eid) and `repo.spring.io/milestone`, restricted to `org.springframework.cloud`.
+**Measured from an empty cache, 02/12/2026, on `9b331c045`**: `GRADLE_USER_HOME=<empty dir> ./gradlew compileKotlin
+--refresh-dependencies --no-daemon -Dmaven.repo.local=<empty dir>` → `BUILD SUCCESSFUL` in 2 min 39 s, zero
+`maven.taktik.be` request, no `Could not resolve`, no 401/403. `maven-icure` served, without credentials, the three
+`com.taktik.boot` starters (`micrometer` and `gke-logging` `3.4.34-g3238a3228e`, `hazelcast` `2.1-0-g4d5d84ad53`),
+their parent poms and the Helm plugin of `pluginManagement` (`gradle-plugin-helm-repository:0.2.24-g9f69211aad`);
+`e-contract.be` the `commons-eid-*:1.2.0` jars; `repo.ehealth.fgov.be` `etee-crypto-lib-2.3.0.jar`. The
+`-Dmaven.repo.local` is what makes such a measurement honest: `mavenLocal()` comes first in `settings.gradle.kts` and
+`~/.m2/repository` is populated. **Not covered**: `compileTestKotlin`, `bootJar` and `dockerize` were not run from an
+empty cache, so what only those tasks pull is not proven yet.
 
 The project version is `gitVersion ?: "0.0.1-SNAPSHOT"`, where `gitVersion` is a Gradle property the CI passes
 (`-PgitVersion=…`); the old `git-version` plugin and its `fatal: not a git repository` noise are gone.
@@ -99,9 +113,10 @@ still points at `/api/index.html`; it is left as upstream writes it, to keep mer
 ### What the Spring Boot 3.5 / Java 21 migration cost (upstream branch `spring-boot-3.5.5-virtual-threads`)
 
 **On 02/10/2026 upstream renamed that branch `main` and made it its default branch.** Sync from
-**`upstream/main`** (merged up to `d6464abd8`, 24/11/2026) — **and still watch `upstream/master`**: it was
-thought dead since 24/09, yet PR #120 landed there on 05/10/2026 and not on `main`, and PR #123 again on
-13/10 before upstream carried it over (#124; `master` merged up to `afda17fa2`, 19/11/2026, whose tail is cherry-picks of `main` commits). A commit from that branch is `javax`, so a clean merge of it is not a compiling one.
+**`upstream/main`** (merged up to `3fb2b58ac`, 02/12/2026) — **and still watch `upstream/master`**: it was
+thought dead since 24/09, yet PR #120 landed there on 05/10/2026 and not on `main`, PR #123 again on
+13/10 before upstream carried it over (#124), and PR #137 (MS-15755) on `master` only; `master` merged up to
+`5dac30bc8`, 02/12/2026. A commit from that branch is `javax`, so a clean merge of it is not a compiling one.
 
 The migration merged upstream's branch, which had forked **before** the current master and was five months stale: it
 was missing PR #104 (eAttest kiné), the record 52 EID / zone 17 work and MS-15407. Merging it *into* our master
@@ -179,7 +194,8 @@ The genuinely offline tests — measured, not assumed:
 | test | tests | needs |
 |---|---|---|
 | `AddressbookControllerOfflineTest` | 5 | nothing; boots the app, hits `/ab/search/hcp` and `/v3/api-docs` |
-| `EfactFlatcoreOfflineTest` | 15 | nothing; renders the 920000 flat file |
+| `AddressbookServiceImplTest` | 4 | nothing (Mockito); upstream's, MS-15755 — `/ab/search/org` identifier type |
+| `EfactFlatcoreOfflineTest` | 17 | nothing; renders the 920000 flat file |
 | `Record52AgreementNumberTest` | 20 | nothing; pure ET 52 zone rules |
 | `ValidatorTest` | 3 | nothing |
 | `EagreementServiceUtilsTest` | 19 | nothing (measured without `test.properties`, 01/12/2026) |
@@ -187,6 +203,10 @@ The genuinely offline tests — measured, not assumed:
 Beyond those, every `*OfflineTest`, every `Record*Test`, `Segment300SenderRequiredTest`, `ErrorLocationPathTest`,
 `ErrorCatalogueReachabilityTest` and `ObservedErrorLocationsTest` run with no network and no certificate:
 **33 suites, 206 tests, all green** on 03/11/2026 (one `./gradlew test --tests '*.<Name>' …` per suite, ~45 s).
+**Remeasured 02/12/2026 on `9b331c045`**: 49 suites (the offline ones added since, plus `AddressbookServiceImplTest`),
+**319 tests, 0 failure, 0 error, 2 skipped**, in one `cleanTest test --continue` run (18 s). Both skips are JUnit
+assumptions, not failures: `EagreementGetConformityOfflineTest` needs the official `GenericAsync.xsd` at its kine-data
+path, `EagreementV1BridgeOfflineTest` needs `EAGREEMENT_V1_XSD`.
 From zsh, build the `--tests` list as an array — a space-joined string reaches Gradle as one task name.
 
 Those two Addressbook/Efact suites are the quickest way to check the app still boots (~20 s together). Two traps:
@@ -926,6 +946,11 @@ Both work out of the box with a physiotherapist token, no special configuration:
   `maxElements` is capped at **100** (`The maxElements paging attribute is too high.` above that) and the protocol
   returns **no total**, so page with `offset` until a page holds fewer than `limit` rows (1150 has 311
   physiotherapists over 4 pages).
+- `GET /ab/search/org/{name}` (organisations) fills `cbe`, `ehp` or `nihii` from the organisation's AddressBook
+  **quality** — its `organizationTypeCodes` entry of type `code`, looked up by
+  `QualityType.forAddressBookOrganization` — no longer from `id.type`; an unknown or absent quality falls back to
+  `nihii` (upstream PR #137, medispring MS-15755, merged 02/12/2026; `AddressbookServiceImplTest`). kine-data does not
+  call that route: its addressbook gateway only uses `/ab/hcp/nihii/…` and `/ab/search/hcp`.
 - `GET /ehboxV3` returns the box summary (`boxId`, `quality`, `nbrMessagesInStandBy`, `currentSize`/`maxSize`);
   `GET /ehboxV3/{boxId}?limit=n` lists messages, with `boxId` one of `INBOX`, `SENTBOX`, `BININBOX`. Errors surface in
   the response's own `error` field rather than as an HTTP status. **A listed message is never dropped**
